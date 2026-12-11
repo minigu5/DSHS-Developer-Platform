@@ -45,6 +45,7 @@
 | `admin.md` | 관리자 대시보드 `/admin`(오늘 확인할 것·현황·최신 글·비속어·기간 차단·주소 관리), 차단 DB 트리거 |
 | `nav.md` | `PageNav`/`MobileNav`·활성 판정·섹션 색 |
 | `posters.md` | 홍보 포스터(그림 올리기·상세에 걸기·띠 받기) — AI 포스터 만들기는 2026-11-20 없앰 |
+| `seo.md` | 검색 노출 — 제목·canonical·sitemap·robots, 학생 프로필은 noindex |
 
 ---
 

@@ -1,5 +1,11 @@
 export const dynamic = 'force-dynamic';
 
+export const metadata = {
+  title: '프로젝트 탐색 — DSHS Developer Platform',
+  description: '대구과학고 학생들이 만든 웹사이트·앱·확장프로그램을 찾아보세요.',
+  alternates: { canonical: '/explore' },
+};
+
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { ExploreClient } from "@/components/explore/explore-client";
 import { isAdminUser } from "@/lib/admin/is-admin";
@@ -7,6 +13,7 @@ import type { ProjectCardData } from "@/components/projects/project-card";
 import { AWARDS_SELECT } from "@/lib/awards";
 import { parseExploreQuery } from "@/lib/explore-query";
 
+// users 는 (*) 로 받지 않는다 — 카드 데이터는 페이지 소스에 실려 비로그인·검색 로봇에게도 간다(이메일 노출).
 const PROJECT_SELECT = `
   id,
   title,
@@ -24,7 +31,7 @@ const PROJECT_SELECT = `
   public_author_id,
   visibility,
   click_count,
-  users!projects_public_author_id_fkey (*),
+  users!projects_public_author_id_fkey (full_name, nickname, avatar_url),
   heart_count,
   project_comments(id),
   ${AWARDS_SELECT}

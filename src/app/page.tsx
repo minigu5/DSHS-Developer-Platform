@@ -2,12 +2,14 @@
 // 목록 데이터(공지·프로젝트·글·댓글·도메인 현황)는 모두 공개 데이터라 브라우저가 읽는다 — home-slots.tsx / home-data.ts.
 export const dynamic = "force-static";
 
+import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import Link from "@/components/shared/link";
 import { Search, Rocket } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { SITE_NAME, SITE_NAME_KO, SITE_URL } from "@/lib/seo";
 import { SiteHeader } from "@/components/shared/site-header";
 import { MobileNav } from "@/components/shared/page-nav";
 import { RevealObserver } from "@/components/home/reveal-observer";
@@ -25,6 +27,17 @@ import {
   TickerSlot,
 } from "@/components/home/home-slots";
 
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+// 구글 검색 결과의 사이트 이름
+const WEBSITE_JSON_LD = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: SITE_NAME,
+  alternateName: SITE_NAME_KO,
+  url: `${SITE_URL}/`,
+});
+
 const riseDelay = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as CSSProperties;
 
 export default function HomePage() {
@@ -32,6 +45,7 @@ export default function HomePage() {
     <div className="flex flex-col min-h-screen bg-white dark:bg-zinc-950">
       <SiteHeader variant="transparent" maxWidth="md" showNav />
       <RevealObserver />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: WEBSITE_JSON_LD }} />
 
       {/* 프로젝트를 누르면 이 자리에 빠른 상세가 뜬다(quick-view.tsx) */}
       <QuickViewHost>

@@ -16,6 +16,9 @@ import { HAEJWO_STATUS } from "@/components/haejwo/haejwo-card";
 import { ProfileSettingsDialog } from "./profile-settings-dialog";
 import { SignOutButton } from "./sign-out-button";
 
+// 실명·학교 이메일이 보이는 화면이라 검색에 싣지 않는다.
+export const metadata = { robots: { index: false } };
+
 const CONTACT_ICONS: Record<UserContact["type"], React.ElementType> = {
   github: GitBranch,
   email: Mail,

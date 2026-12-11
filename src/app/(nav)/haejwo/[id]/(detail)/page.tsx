@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { metaDescription } from "@/lib/seo";
 import { notFound } from "next/navigation";
 import Link from "@/components/shared/link";
 import { formatDistanceToNow } from "date-fns";
@@ -40,6 +42,18 @@ type IdeaDetail = {
   author: { nickname: string | null; full_name: string | null; avatar_url: string | null } | null;
   linked_project: LinkedProject | LinkedProject[] | null;
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data } = await supabase.from("ideas").select("title, content").eq("id", id).maybeSingle();
+  if (!data) return {};
+  return {
+    title: `${data.title} — DSHS Developer Platform`,
+    description: metaDescription(data.content),
+    alternates: { canonical: `/haejwo/${id}` },
+  };
+}
 
 export default async function HaejwoDetailPage({
   params,

@@ -14,6 +14,7 @@ import { HaejwoStatusTabs } from "@/components/haejwo/haejwo-status-tabs";
 import { HaejwoGrid } from "@/components/haejwo/haejwo-grid";
 
 export const metadata = {
+  alternates: { canonical: '/haejwo' },
   title: "해줘! 아이디어 — DSHS Developer Platform",
 };
 

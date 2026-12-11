@@ -1,5 +1,7 @@
 export const revalidate = 30;
 
+import type { Metadata } from "next";
+import { metaDescription } from "@/lib/seo";
 import { notFound } from "next/navigation";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
@@ -30,6 +32,18 @@ type AnnouncementDetailRow = {
     | null;
 };
 
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data } = await supabase.from("announcements").select("title, content").eq("id", id).maybeSingle();
+  if (!data) return {};
+  return {
+    title: `${data.title} — DSHS Developer Platform`,
+    description: metaDescription(data.content),
+    alternates: { canonical: `/announcements/${id}` },
+  };
+}
 
 export default async function AnnouncementDetailPage({
   params,

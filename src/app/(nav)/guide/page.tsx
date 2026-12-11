@@ -5,6 +5,7 @@ import { GuideWizard } from "@/components/guide/guide-wizard";
 import { GuideResumeCard } from "@/components/guide/guide-resume-card";
 
 export const metadata = {
+  alternates: { canonical: '/guide' },
   title: "바이브 코딩 가이드 — DSHS Developer Platform",
 };
 

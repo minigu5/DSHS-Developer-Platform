@@ -17,7 +17,10 @@ export async function generateMetadata({ params }: GuideResultPageProps): Promis
   const { slug } = await params;
   const picks = resolveSlug(slug);
   if (!picks) return { title: "바이브 코딩 가이드 — DSHS Developer Platform" };
-  return { title: `${planGuide(picksToAnswers(picks)).title} — DSHS Developer Platform` };
+  return {
+    title: `${planGuide(picksToAnswers(picks)).title} — DSHS Developer Platform`,
+    alternates: { canonical: `/guide/${slug.join("/")}` },
+  };
 }
 
 export default async function GuideResultPage({ params }: GuideResultPageProps) {

@@ -1,5 +1,7 @@
 export const dynamic = 'force-dynamic';
 
+import type { Metadata } from "next";
+import { metaDescription } from "@/lib/seo";
 import { notFound } from "next/navigation";
 
 import { createClient, createAdminClient } from "@/lib/supabase/server";
@@ -10,6 +12,20 @@ import { ProjectDetailView } from "@/components/projects/project-detail-view";
 import { QuickViewRealPage } from "@/components/projects/quick-view";
 import { personLabel } from "@/lib/admin/people";
 import { getProjectLock } from "@/lib/projects/lock";
+
+// 사용자 키로만 읽는다 — 볼 수 없는 비공개 프로젝트의 제목이 새지 않게. 작성자는 넣지 않는다(익명).
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data } = await supabase.from("projects").select("title, short_description, description, visibility").eq("id", id).maybeSingle();
+  if (!data) return {};
+  return {
+    title: `${data.title} — DSHS Developer Platform`,
+    description: metaDescription(data.short_description, data.description),
+    alternates: { canonical: `/projects/${id}` },
+    ...(data.visibility !== "public" && { robots: { index: false } }),
+  };
+}
 
 // 화면은 ProjectDetailView 가 그린다 — 목록에서 누르면 브라우저가 같은 화면을 Supabase 로 바로 그린다(quick-view.tsx).
 // 여기는 주소 직접 입력·새로 고침·새 탭·관리자용.

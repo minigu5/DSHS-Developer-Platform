@@ -12,6 +12,7 @@ import { PageHero } from "@/components/shared/page-hero";
 import { AnnouncementCard, type AnnouncementCardData } from "@/components/announcements/announcement-card";
 
 export const metadata = {
+  alternates: { canonical: '/announcements' },
   title: "공지사항 — DSHS Developer Platform",
 };
 

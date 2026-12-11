@@ -337,7 +337,7 @@ export function ProjectDetailView({ detail, viewerId, isAdmin, liveDomain, anony
                   {teamMemberProfiles.length > 0 && (
                     <ul className="mt-4 grid gap-2.5 border-t border-zinc-100 pt-4 dark:border-zinc-800">
                       {teamMemberProfiles.map((member) => {
-                        const memberName = member.nickname || member.full_name || member.email;
+                        const memberName = member.nickname || member.full_name || (viewerId ? member.email : '팀원');
                         return (
                           <li key={member.id}>
                             <Link href={`/developers/${member.id}`} className="group/member flex items-center gap-2.5 rounded-full">
@@ -367,7 +367,7 @@ export function ProjectDetailView({ detail, viewerId, isAdmin, liveDomain, anony
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-zinc-900 underline-offset-4 group-hover/author:underline dark:text-white">{authorName}</span>
-                    {project.users?.email && <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{project.users.email}</span>}
+                    {viewerId && project.users?.email && <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{project.users.email}</span>}
                   </span>
                 </Link>
               )}

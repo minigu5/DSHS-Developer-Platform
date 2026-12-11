@@ -9,6 +9,7 @@ import { PRIVACY_POLICY_MD } from "@/lib/privacy/policy";
 import { PRIVACY_CONSENT_VERSION } from "@/lib/privacy/version";
 
 export const metadata: Metadata = {
+  alternates: { canonical: '/privacy' },
   title: "개인정보 처리방침 — DSHS Developer Platform",
 };
 

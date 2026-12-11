@@ -6,11 +6,16 @@ import { ThemeProvider } from '@/components/shared/theme-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { PRIVACY_CONSENT_VERSION } from '@/lib/privacy/version';
 
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/seo';
+
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'DSHS Developer Platform',
-  description: '대구과학고 학생 개발자들의 프로젝트 허브',
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  // canonical 은 여기 두지 않는다 — 아래 페이지가 물려받아 전부 홈의 사본으로 취급된다.
+  openGraph: { siteName: SITE_NAME, locale: 'ko_KR', type: 'website' },
 };
 
 export default function RootLayout({
