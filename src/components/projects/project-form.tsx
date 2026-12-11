@@ -471,7 +471,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
     if (autoFaviconTimer.current) clearTimeout(autoFaviconTimer.current);
     autoFaviconTimer.current = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/favicon?url=${encodeURIComponent(targetUrl)}&v=2`, { cache: 'no-store' });
+        const res = await fetch(`/api/favicon?url=${encodeURIComponent(targetUrl)}&v=3`, { cache: 'no-store' });
         const data = await res.json();
         setAutoIconPreview(data.faviconUrl ?? null);
       } catch {
@@ -736,7 +736,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
         finalIconUrl = iconUrl || null;
       } else if (url) {
         try {
-          const res = await fetch(`/api/favicon?url=${encodeURIComponent(url)}&v=2`, { cache: 'no-store' });
+          const res = await fetch(`/api/favicon?url=${encodeURIComponent(url)}&v=3`, { cache: 'no-store' });
           const data = await res.json();
           finalIconUrl = data.faviconUrl ?? null;
         } catch {

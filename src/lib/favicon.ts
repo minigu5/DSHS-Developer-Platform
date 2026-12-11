@@ -6,6 +6,17 @@ import { assertSafePublicUrl, fetchPublic } from './ssrf-guard.ts';
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
+/**
+ * 그 아이콘을 dshs.dev 화면의 <img>가 실제로 보여 줄 수 있는지. 사이트가 Cross-Origin-Resource-Policy 로
+ * 다른 곳에서 쓰는 걸 막으면 서버에서는 200이어도 브라우저에서는 안 뜬다(2026-12-11 scilingo).
+ */
+export function embeddableFromDshs(corp: string | null, iconUrl: string): boolean {
+  const policy = (corp ?? '').trim().toLowerCase();
+  if (policy === 'same-origin') return false;
+  if (policy !== 'same-site') return true;
+  return /(^|\.)dshs\.dev$/.test(new URL(iconUrl).hostname);
+}
+
 export async function isImageOk(u: string): Promise<boolean> {
   try {
     const got = await fetchPublic(u, {
@@ -16,6 +27,7 @@ export async function isImageOk(u: string): Promise<boolean> {
     if (!got) return false;
     const res = got.res;
     if (!res.ok) return false;
+    if (!embeddableFromDshs(res.headers.get('cross-origin-resource-policy'), got.url.href)) return false;
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     if (!ct) return true;
     if (ct.startsWith('image/')) return true;
@@ -147,13 +159,13 @@ export async function resolveFavicon(rawUrl: string): Promise<string | null> {
   // (Vercel 서버리스 IP가 데이터센터 대역이라 일부 Cloudflare 보호 사이트에서 막힘 — 2026-09-15 확인)
   // 구글/덕덕고 공개 favicon 서비스로 한 번 더 시도 — 둘의 색인 커버리지가 서로 달라
   // 한쪽만으론 부족함(2026-09-15: omm.run 루트=구글만 보유, 서브도메인=덕덕고만 보유 확인).
-  candidates.push(`https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(pageUrl.hostname)}`);
-  candidates.push(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(pageUrl.hostname)}.ico`);
+  // 사이트 후보가 많아도 공개 서비스 두 개는 잘리지 않게 따로 붙인다
+  const services = [
+    `https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(pageUrl.hostname)}`,
+    `https://icons.duckduckgo.com/ip3/${encodeURIComponent(pageUrl.hostname)}.ico`,
+  ];
 
-  const seen = new Set<string>();
-  const unique = candidates.filter(c => (seen.has(c) ? false : (seen.add(c), true)));
-
-  for (const c of unique.slice(0, 8)) {
+  for (const c of [...[...new Set(candidates)].slice(0, 6), ...services]) {
     if (await isImageOk(c)) return c;
   }
 
