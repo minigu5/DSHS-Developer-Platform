@@ -24,6 +24,7 @@ paths:
 > CLAUDE.md에서 옮겨 온 기능 문서(2026-11-02). 위 경로의 파일을 열면 자동으로 불러온다. 이 기능의 결정·변경 사항은 이 파일에 적는다.
 
 ### 프로젝트 등록 폼 UX (`src/components/projects/project-form.tsx`)
+- **카드 순서 = 만드는 사람이 따라가는 순서**(2026-12-11 사용자 요청): 링크·종류(방문 링크 → 종류 → 플랫폼) → 소스코드·라이선스 → 이름·소개(이름, 주소, 아이콘, 간단 설명, 카테고리) → 상세 설명 → 만든 사람·공개 범위. 링크가 있어야 아이콘이, 저장소가 있어야 라이선스·README 가 채워진다. `handleSubmit` 검사 순서·목차·필수 항목 수도 같은 순서로 맞출 것. 자동 아이콘 미리보기는 링크를 적는 대로(600ms) 다시 가져온다.
 - **프로그램 종류 선택**: `<Select>` 드롭다운 대신 다른 항목들과 동일한 **카드 그리드 UI** (다중 선택, 최소 1개). 5개 항목, 2~3열 배치. 저장 시 `PROJECT_TYPES` 순서로 정렬.
 - **플랫폼 자동 선택**: `types`에 `website`가 포함되면 `useEffect`로 모든 플랫폼을 자동 선택하고 카드를 비활성화(`pointer-events-none`). "웹사이트는 모든 플랫폼의 브라우저에서 열 수 있어서 전체 플랫폼이 자동으로 선택돼요." 안내 표시. 웹사이트를 빼면 잠금 해제하고 플랫폼을 웹사이트 고르기 전 값으로 되돌린다(2026-11-06 사용자 요청, `platformsBeforeWebsiteRef` — 처음부터 웹사이트인 수정 화면은 일부만 저장된 옛 값, 전체였으면 빈 값). `app`이 포함되면 플랫폼 1개 이상 필수.
 - 플랫폼 힌트 문구(웹사이트 제외)는 제거됨 — 사용자가 직접 선택.
@@ -58,6 +59,12 @@ paths:
   - 편집 모드 진입 시 기존 `team_members` 이메일로 프로필을 일괄 로드.
   - 팀원 목록 표시: 이메일 pill → **아바타 + 닉네임/실명 + 이메일 세로 카드** 형태.
   - **팀 아이콘**(2026-11-07 사용자 요청): 팀 이름 아래 "팀 아이콘(선택)" — `ImageUploadInput`(동그라미, Cloudinary). `projects.team_icon_url`(migration `20261107140000`, CHECK: 팀 프로젝트만·2048자, anon/authenticated SELECT GRANT). 저장 때 팀이 아니면 비운다. 팀 이름이 보이는 곳 — 탐색·프로필 카드(`resolveAuthorAvatar`), 홈 카드(`authorOf`), 상세 작성자 줄·옆칸 "팀" 카드 — 의 동그라미에 쓰고, 없으면 예전처럼 첫 글자. 카드 쿼리(탐색 `page.tsx`·프로필 `CARD_COLUMNS`·`home-data.ts`)와 `PROJECT_COLUMNS`에 칸이 들어 있다.
+
+### 프로젝트 주소 `dshs.dev/<이름>` (2026-12-11 사용자 요청)
+- `projects.slug`(migration `20261211100000`, UNIQUE, 모양·예약어 CHECK, anon/authenticated SELECT GRANT). 규칙·예시 이름·경로는 `src/lib/projects/slug.ts`(`projectPath`). **최상위 경로를 새로 만들면 `RESERVED_SLUGS`와 DB CHECK(새 migration)에 넣을 것** — `slug.test.ts`가 src/app 과 비교한다(예약어를 늘리면 테스트가 읽는 migration 도 새 파일로 바꿀 것).
+- 새 등록은 필수(방문 주소에서 예시를 자동 입력), 이름이 없던 옛 프로젝트는 수정 때 비워도 되고 한 번 정하면 바꿀 수만 있다. 바꾸면 옛 이름은 열리지 않는다. 중복 확인은 DB 함수 `project_slug_available`(비공개까지 봄).
+- 화면: `app/(nav)/[slug]/page.tsx`(loading.tsx 를 두지 않는다 — 두면 없는 주소가 404 대신 200). `/projects/<id>`는 늘 열리고 이름이 있으면 `/<이름>`으로 넘긴다(쿼리 유지). 사이트 안 링크·포스터 QR 은 `/projects/<id>` 그대로 둔다. 빠른 상세는 받은 뒤 주소만 `/<이름>`으로 바꾼다. canonical·sitemap 은 `/<이름>`.
+- 옛 프로젝트 33개는 2026-12-11에 모두 이름을 채웠다.
 
 ### 프로젝트 상세 (`src/app/(nav)/projects/[id]/(detail)/page.tsx`)
 - **빠른 상세(누를 때)**(2026-11-06 사용자 요청 — LA 지연): 목록(탐색·홈·프로필·해줘 등 `(nav)` 레이아웃과 홈)에서 `/projects/<uuid>` 링크를 그냥 누르면 dshs.dev 서버를 거치지 않고 브라우저가 Supabase(서울)에서 바로 받아 그린다(로컬 0.25~0.36초, 서버 RSC 요청 0). `QuickViewHost`(`src/components/projects/quick-view.tsx`)가 `window` 캡처 단계에서 클릭을 가로채 `history.pushState`로 주소만 바꾸고(Next가 `usePathname`과 맞춤), 원래 페이지는 `hidden`으로 숨긴 채 둔다 → 뒤로 가기 = 닫기, 스크롤(누른 순간 위치)·필터 그대로. `pointerdown` 때 미리 받기 시작(10초 안에 한 번만 씀). ⌘·Ctrl·Shift·가운데 클릭·`target`·쿼리 붙은 링크·지금 주소와 같은 링크는 안 가로챈다. 새로 고침·주소 직접 입력·새 탭은 서버 페이지.

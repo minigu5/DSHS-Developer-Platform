@@ -15,5 +15,7 @@ test('resolveActive', () => {
   assert.equal(resolveActive('/haejwo/1'), '/haejwo')
   assert.equal(resolveActive('/domains'), '/domains')
   assert.equal(resolveActive('/guide/web'), '/guide')
+  assert.equal(resolveActive('/hwip'), '/explore')
+  assert.equal(resolveActive('/privacy'), '')
   assert.equal(resolveActive('/'), '')
 })

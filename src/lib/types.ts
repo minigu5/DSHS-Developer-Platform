@@ -119,6 +119,8 @@ export type Database = {
           click_count: number;
           heart_count: number;
           // 20 readme sync
+          // 프로젝트 주소 dshs.dev/<이름>(src/lib/projects/slug.ts). 옛 프로젝트는 없을 수 있다
+          slug: string | null;
           readme_sync: boolean;
           readme_etag: string | null;
           readme_synced_at: string | null;
@@ -157,6 +159,7 @@ export type Database = {
           license_custom?: string | null;
           allowed_users?: string[];
           feature_custom?: string | null;
+          slug?: string | null;
           readme_sync?: boolean;
           readme_etag?: string | null;
           readme_synced_at?: string | null;
@@ -190,6 +193,7 @@ export type Database = {
           feature_custom?: string | null;
           click_count?: number;
           heart_count?: number;
+          slug?: string | null;
           readme_sync?: boolean;
           readme_etag?: string | null;
           readme_synced_at?: string | null;
@@ -693,6 +697,7 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      project_slug_available: { Args: { p_slug: string; p_project_id?: string | null }; Returns: boolean };
       reserve_ai_usage: {
         Args: { p_kind: 'text' | 'art' | 'art_local' | 'upload' | 'export'; p_user: string; p_user_limit: number; p_site_limit: number };
         Returns: 'ok' | 'user_limit' | 'site_limit';

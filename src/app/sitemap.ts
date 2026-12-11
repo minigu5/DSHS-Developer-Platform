@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { createClient } from '@supabase/supabase-js';
 
+import { projectPath } from '@/lib/projects/slug';
 import { SITE_URL } from '@/lib/seo';
 import type { Database } from '@/lib/types';
 
@@ -14,7 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
   );
   const [projects, ideas, announcements] = await Promise.all([
-    supabase.from('projects').select('id, updated_at').eq('visibility', 'public'),
+    supabase.from('projects').select('id, slug, updated_at').eq('visibility', 'public'),
     supabase.from('ideas').select('id, created_at'),
     supabase.from('announcements').select('id, updated_at'),
   ]);
@@ -25,7 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages = ['/', '/explore', '/guide', '/haejwo', '/announcements', '/privacy'];
   return [
     ...pages.map((path) => ({ url: `${SITE_URL}${path}` })),
-    ...(projects.data ?? []).map((p) => ({ url: `${SITE_URL}/projects/${p.id}`, lastModified: p.updated_at })),
+    ...(projects.data ?? []).map((p) => ({ url: `${SITE_URL}${projectPath(p)}`, lastModified: p.updated_at })),
     ...(ideas.data ?? []).map((i) => ({ url: `${SITE_URL}/haejwo/${i.id}`, lastModified: i.created_at })),
     ...(announcements.data ?? []).map((a) => ({ url: `${SITE_URL}/announcements/${a.id}`, lastModified: a.updated_at })),
   ];

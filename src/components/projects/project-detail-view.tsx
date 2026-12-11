@@ -123,7 +123,7 @@ export function ProjectDetailView({ detail, viewerId, isAdmin, liveDomain, anony
   return (
     <div className="flex min-h-screen flex-col bg-white dark:bg-zinc-950">
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-7">
-        {back ?? <BackToExplore className="inline-flex items-center gap-1 rounded-sm text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white" />}
+        {back ?? <BackToExplore projectId={project.id} className="inline-flex items-center gap-1 rounded-sm text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white" />}
 
         {/* 머리 — 아이콘 스티커 + 제목·설명·작성자·버튼 */}
         <div className="mt-5 flex flex-col items-start gap-4 sm:flex-row sm:gap-7">

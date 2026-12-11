@@ -2,7 +2,7 @@
 
 // 빠른 프로젝트 상세(2026-11-06 사용자 요청) — 목록에서 프로젝트를 누르면 dshs.dev 서버를 거치지 않고 브라우저가 Supabase(서울)에서 바로 받아 그린다.
 // dshs.dev 는 한국 통신사가 LA 로 보내 왕복만 1~2초라(서버 DB 작업은 0.1초 남짓), 서버 페이지를 브라우저용으로 바꾸는 것만으론 안 빨라졌다.
-// 주소창만 history.pushState 로 /projects/<id> 로 바꾸고(Next 가 usePathname 과 맞춰 준다), 원래 페이지는 숨겨 둔 채 위에 상세를 그린다.
+// 주소창만 history.pushState 로 /projects/<id> 로 바꾸고(받고 나면 이름이 있는 프로젝트는 /<이름> 으로 replaceState)(Next 가 usePathname 과 맞춰 준다), 원래 페이지는 숨겨 둔 채 위에 상세를 그린다.
 // 뒤로 가기 = 상세가 닫히고 원래 페이지가 스크롤·필터 그대로. 새로 고침·주소 직접 입력·새 탭은 평소처럼 서버 페이지.
 // 관리자(익명 주인 보기에 서비스 키)는 가로채지 않는다. 못 찾음·오류는 주소를 되돌리고 서버 페이지로 평범하게 이동한다.
 // (router.refresh()로 받으면 그 뒤 메뉴 링크가 안 먹었다 — pushState 로 바꾼 주소에서 refresh 하면 Next 상태가 꼬임, 2026-11-06)
@@ -34,7 +34,7 @@ const PROJECT_PATH =
   /^\/projects\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 
 // ── 지금 열린 상세(페이지마다 하나라 모듈 변수로 둔다) ──
-type Opened = { id: string; from: string; scrollY: number };
+type Opened = { id: string; from: string; scrollY: number; path: string };
 let opened: Opened | null = null;
 // 관리자 계정이면 가로채지 않는다(클릭 순간에 알아야 해서 처음에 한 번 읽어 둔다)
 let viewerIsAdmin = false;
@@ -55,6 +55,7 @@ function openQuickView(id: string) {
     id,
     from: window.location.pathname + window.location.search,
     scrollY: window.scrollY,
+    path: `/projects/${id}`,
   });
   window.history.pushState(null, "", `/projects/${id}`);
 }
@@ -144,7 +145,8 @@ export function QuickViewHost({ children }: { children: ReactNode }) {
     () => opened,
     () => null,
   );
-  const active = !!current && pathname === `/projects/${current.id}`;
+  // 주소를 /<이름> 으로 바꾸는 순간에는 pathname 이 아직 /projects/<id> 일 수 있어 둘 다 본다
+  const active = !!current && (pathname === current.path || pathname === `/projects/${current.id}`);
 
   useEffect(() => {
     // window 캡처 단계 — React(Next Link)의 onClick 보다 먼저 막는다. Link 는 defaultPrevented 면 이동하지 않는다
@@ -220,7 +222,13 @@ function QuickProjectDetail({ id, from }: { id: string; from: string }) {
   useEffect(() => {
     let alive = true;
     takeQuickView(id).then((r) => {
-      if (alive) setLoaded(r);
+      if (!alive) return;
+      const slug = r.kind === "ok" ? r.detail.project.slug : null;
+      if (slug && opened?.id === id) {
+        setOpened({ ...opened, path: `/${slug}` });
+        window.history.replaceState(null, "", `/${slug}`);
+      }
+      setLoaded(r);
     });
     return () => {
       alive = false;

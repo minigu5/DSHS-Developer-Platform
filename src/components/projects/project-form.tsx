@@ -35,6 +35,7 @@ import { Markdown } from "@/components/shared/markdown";
 import { ConfirmNameInput } from "@/components/shared/confirm-name-input";
 import { nameMatches } from "@/lib/confirm-name";
 import { parseGithubRepo } from "@/lib/github-readme";
+import { normalizeSlug, projectPath, slugProblem, suggestSlug, SLUG_MAX } from "@/lib/projects/slug";
 import type { RepoStatus } from "@/lib/github-repo-check";
 import { deleteProject, refreshIconFit } from "@/lib/projects/actions";
 import { parseIconFit } from "@/lib/icon-fit";
@@ -102,7 +103,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
   const savedTitle = initialData?.title ?? "";
   const confirmed = nameMatches(confirmName, savedTitle);
   // 등록 직후 방문 주소가 호스트 무료 주소(.vercel.app 등)면 도메인 마련하기를 권한다
-  const [domainOffer, setDomainOffer] = useState<{ projectId: string; hostLabel: string; hostname: string; suggestion: string | null; quick: boolean } | null>(null);
+  const [domainOffer, setDomainOffer] = useState<{ projectId: string; path: string; hostLabel: string; hostname: string; suggestion: string | null; quick: boolean } | null>(null);
 
   const [title, setTitle] = useState<string>(initialData?.title ?? "");
   const [types, setTypes] = useState<string[]>(initialData?.types ?? (initialType ? [initialType] : []));
@@ -176,9 +177,36 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
   const [autoIconPreview, setAutoIconPreview] = useState<string | null>(
     initialData?.icon_type === 'auto' ? (initialData?.icon_url ?? null) : null
   );
-  const autoFaviconTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [url, setUrl] = useState<string>(initialData?.url ?? "");
+  // 프로젝트 주소 dshs.dev/<이름>. 새 등록은 직접 고치기 전까지 방문 주소에서 뽑은 예시를 넣어 둔다.
+  // 이름이 없는 옛 프로젝트는 수정할 때 비워 둬도 저장된다(한 번 정한 이름은 비울 수 없다).
+  const savedSlug = initialData?.slug ?? "";
+  const [typedSlug, setTypedSlug] = useState<string>(savedSlug);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const slug = isEdit || slugTouched ? typedSlug : suggestSlug(url);
+  const slugRequired = !isEdit || Boolean(savedSlug);
+  const slugError = slug ? slugProblem(slug) : null;
+  const slugNeedsCheck = Boolean(slug) && !slugError && slug !== savedSlug;
+  const [slugCheck, setSlugCheck] = useState<{ slug: string; available: boolean } | null>(null);
+  const slugTaken = slugNeedsCheck && slugCheck?.slug === slug && !slugCheck.available;
+  const slugFree = slugNeedsCheck && slugCheck?.slug === slug && slugCheck.available;
+
+  // 비공개 프로젝트까지 봐야 해서 DB 함수로 묻는다. 확인 못 하면 null — 저장 때 DB 가 겹침을 막는다
+  const checkSlug = async (value: string): Promise<boolean | null> => {
+    const { data, error } = await supabase.rpc('project_slug_available', { p_slug: value, p_project_id: initialData?.id ?? null });
+    if (error) return null;
+    setSlugCheck({ slug: value, available: data });
+    return data;
+  };
+
+  useEffect(() => {
+    if (!slugNeedsCheck) return;
+    const timer = setTimeout(() => void checkSlug(slug), 400);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, slugNeedsCheck]);
+
   // Firebase·Pages 미리보기 주소는 며칠 뒤 사라진다 — 원래 주소로 바꾸게 알린다
   const previewAddress = previewAddressOf(url);
   // 수정 화면: 주소를 아직 안 받은 소유자에게 주소 칸 아래 한 줄로 다시 권한다
@@ -461,29 +489,23 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
     try { new URL(value); return true; } catch { return false; }
   };
 
-  const fetchAutoFavicon = (targetUrl: string) => {
-    if (!isValidUrl(targetUrl)) { setAutoIconPreview(null); return; }
-    scheduleFaviconFetch(targetUrl);
-  };
-
-  // 입력이 멈추면 파비콘을 가져온다 — 결과는 타이머 안에서만 상태에 넣는다
-  const scheduleFaviconFetch = (targetUrl: string) => {
-    if (autoFaviconTimer.current) clearTimeout(autoFaviconTimer.current);
-    autoFaviconTimer.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/favicon?url=${encodeURIComponent(targetUrl)}&v=3`, { cache: 'no-store' });
-        const data = await res.json();
-        setAutoIconPreview(data.faviconUrl ?? null);
-      } catch {
-        setAutoIconPreview(null);
-      }
-    }, 600);
-  };
-
+  // 링크 입력이 멈추면 파비콘을 가져온다 — 늦게 온 옛 응답은 타이머 정리로 버린다
   useEffect(() => {
-    if (iconType === 'auto' && isValidUrl(url)) scheduleFaviconFetch(url);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (iconType !== 'auto' || !isValidUrl(url)) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      let found: string | null = null;
+      try {
+        const res = await fetch(`/api/favicon?url=${encodeURIComponent(url)}&v=3`, { cache: 'no-store' });
+        const data = await res.json();
+        found = data.faviconUrl ?? null;
+      } catch {
+        found = null;
+      }
+      if (!stale) setAutoIconPreview(found);
+    }, 600);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [url, iconType]);
 
   const toggleType = (value: string) => {
     const adding = !types.includes(value);
@@ -562,17 +584,14 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
     title, shortDesc, description, sorted(types), sorted(selectedPlatforms),
     sourceType, repoUrl, readmeSync, sorted(licenseFeatures), hasCustomLicense, licenseCustom,
     sorted(selectedFeatures), featureCustom, visibility, sorted(allowedUsers),
-    authorRole, teamName, teamIconUrl, sorted(teamMembers), url, iconType, iconUrl,
+    authorRole, teamName, teamIconUrl, sorted(teamMembers), url, iconType, iconUrl, slug,
   ]);
   const [initialSnapshot] = useState(formSnapshot);
   const { allowLeave } = useUnsavedWarning(formSnapshot !== initialSnapshot);
 
   const handleIconTypeChange = (newType: IconType) => {
     setIconType(newType);
-    if (newType === 'auto') {
-      setIconUrl("");
-      fetchAutoFavicon(url);
-    }
+    if (newType === 'auto') setIconUrl("");
   };
 
   const handleIconChange = (url: string) => {
@@ -611,7 +630,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
   // 권유 창을 닫으면 원래대로 프로젝트 페이지로
   const finishDomainOffer = (takeDomain: boolean) => {
     if (!domainOffer) return;
-    router.push(takeDomain ? `/domains?project=${domainOffer.projectId}` : `/projects/${domainOffer.projectId}`);
+    router.push(takeDomain ? `/domains?project=${domainOffer.projectId}` : domainOffer.path);
     router.refresh();
   };
 
@@ -635,78 +654,86 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
       }
     };
     
-    // 유효성 검사 (순서대로)
-    if (authorRole === 'team' && !teamName) {
-      setErrorMsg("팀 이름을 입력해주세요.");
-      scrollToField("team_name_section");
-      return;
-    }
-
-    if (iconType === 'link' && !iconUrl) {
-      setErrorMsg("아이콘 이미지를 업로드하거나 URL을 입력해주세요.");
-      scrollToField("icon_section");
-      return;
-    }
-
-    if (!title) {
-      setErrorMsg("프로젝트 이름을 입력해주세요.");
-      scrollToField("title_section");
-      return;
-    }
+    // 유효성 검사 (화면 순서대로)
+    const fail = (message: string, anchor: string) => {
+      setErrorMsg(message);
+      scrollToField(anchor);
+    };
 
     if (!url && !urlOptional) {
-      setErrorMsg("웹사이트 또는 다운로드 링크를 입력해주세요.");
-      scrollToField("url_section");
-      return;
-    }
-
-    if (!shortDesc) {
-      setErrorMsg("간단 설명을 입력해주세요.");
-      scrollToField("short_description_section");
-      return;
-    }
-
-    if (shortDesc.length > 100) {
-      setErrorMsg("간단 설명은 100자 이내여야 합니다.");
-      scrollToField("short_description_section");
-      return;
-    }
-
-    if (!description) {
-      setErrorMsg("상세 설명을 입력해주세요.");
-      scrollToField("description_section");
+      fail("웹사이트 또는 다운로드 링크를 입력해주세요.", "url_section");
       return;
     }
 
     if (types.length === 0) {
-      setErrorMsg("프로그램 종류를 하나 이상 선택해주세요.");
-      scrollToField("type_section");
+      fail("프로그램 종류를 하나 이상 선택해주세요.", "type_section");
       return;
     }
 
     if (types.includes('app') && selectedPlatforms.length === 0) {
-      setErrorMsg("지원 플랫폼을 최소 하나 이상 선택해주세요.");
-      scrollToField("platforms_section");
+      fail("지원 플랫폼을 최소 하나 이상 선택해주세요.", "platforms_section");
       return;
     }
 
     if (sourceType === 'open' && !repoUrl) {
-      setErrorMsg("오픈소스인 경우 GitHub Repository URL이 필수입니다.");
-      scrollToField("repo_url_section");
+      fail("오픈소스인 경우 GitHub Repository URL이 필수입니다.", "repo_url_section");
       return;
     }
 
     if (repoNotGithub) {
       setRepoChecked(true);
-      setErrorMsg("저장소 링크는 GitHub 저장소 주소(https://github.com/username/repo)만 받아요. 코드가 GitHub에 없으면 소스코드를 '비공개'로 골라 주세요.");
-      scrollToField("repo_url_section");
+      fail("저장소 링크는 GitHub 저장소 주소(https://github.com/username/repo)만 받아요. 코드가 GitHub에 없으면 소스코드를 '비공개'로 골라 주세요.", "repo_url_section");
       return;
     }
 
     if (sourceType === 'open' && (await checkRepoAccess(repoUrl)) === 'missing') {
       setRepoChecked(true);
-      setErrorMsg("저장소가 비공개이거나 없어요(GitHub에서 404). 저장소를 공개로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 '비공개'로 골라 주세요.");
-      scrollToField("repo_url_section");
+      fail("저장소가 비공개이거나 없어요(GitHub에서 404). 저장소를 공개로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 '비공개'로 골라 주세요.", "repo_url_section");
+      return;
+    }
+
+    if (!title) {
+      fail("프로젝트 이름을 입력해주세요.", "title_section");
+      return;
+    }
+
+    if (slugRequired && !slug) {
+      fail("프로젝트 주소로 쓸 영문 이름을 적어 주세요.", "slug_section");
+      return;
+    }
+
+    if (slugError) {
+      fail(`프로젝트 주소: ${slugError}`, "slug_section");
+      return;
+    }
+
+    if (slugNeedsCheck && (await checkSlug(slug)) === false) {
+      fail(`dshs.dev/${slug} 는 이미 쓰는 주소예요. 다른 이름을 적어 주세요.`, "slug_section");
+      return;
+    }
+
+    if (iconType === 'link' && !iconUrl) {
+      fail("아이콘 이미지를 업로드하거나 URL을 입력해주세요.", "icon_section");
+      return;
+    }
+
+    if (!shortDesc) {
+      fail("간단 설명을 입력해주세요.", "short_description_section");
+      return;
+    }
+
+    if (shortDesc.length > 100) {
+      fail("간단 설명은 100자 이내여야 합니다.", "short_description_section");
+      return;
+    }
+
+    if (!description) {
+      fail("상세 설명을 입력해주세요.", "description_section");
+      return;
+    }
+
+    if (authorRole === 'team' && !teamName) {
+      fail("팀 이름을 입력해주세요.", "team_name_section");
       return;
     }
 
@@ -748,6 +775,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
 
       const commonFields = {
         title,
+        slug: slug || null,
         short_description: shortDesc,
         description,
         // 선택 순서와 관계없이 PROJECT_TYPES 순서로 저장
@@ -786,7 +814,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
         if (error) throw error;
         await fitIcon(initialData.id);
         allowLeave();
-        router.push(`/projects/${initialData.id}`);
+        router.push(projectPath({ id: initialData.id, slug: slug || null }));
       } else {
         // select('id') — 사용자 키는 author_id 를 못 읽어서 전체 칸으로 돌려받으면 권한 오류
         const { data, error } = await supabase.from('projects').insert([{ ...commonFields, author_id: session.user.id }]).select('id').single();
@@ -798,12 +826,13 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           router.refresh();
           return;
         }
+        const path = projectPath({ id: data.id, slug: slug || null });
         const offer = isWebsite ? await domainOfferFor(url, session.user.id) : null;
         if (offer) {
-          setDomainOffer({ projectId: data.id, ...offer });
+          setDomainOffer({ projectId: data.id, path, ...offer });
           return;
         }
-        router.push(`/projects/${data.id}`);
+        router.push(path);
       }
       
       router.refresh();
@@ -817,6 +846,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
         msg = [e.message, e.details, e.hint, e.code && `(code: ${e.code})`].filter(Boolean).join(' / ') || msg;
       }
       msg = friendlyWriteError(msg, ban.until) ?? msg;
+      if (msg.includes('projects_slug_key')) msg = `dshs.dev/${slug} 는 방금 다른 사람이 가져갔어요. 다른 이름을 적어 주세요.`;
       if (msg.includes('project_locked_share')) {
         msg = '관리자가 잠근 프로젝트라 볼 수 있는 사람을 더 늘릴 수 없어요.';
       } else if (msg.includes('project_locked')) {
@@ -832,26 +862,29 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
     }
   };
 
-  // 목차 레일·필수 항목 집계 — 필수: 아이콘, 이름, 링크, 간단 설명, 상세 설명, 종류 + (앱일 때만) 플랫폼 — handleSubmit 검사와 같게
-  const iconReady = iconType === "auto" ? Boolean(url.trim()) || urlOptional : Boolean(iconUrl.trim());
+  // 목차 레일·필수 항목 집계 — 필수: 링크, 종류, (앱일 때만) 플랫폼, 이름, 주소, 아이콘, 간단 설명, 상세 설명 — handleSubmit 검사와 같게
+  const urlReady = Boolean(url.trim()) || urlOptional;
+  const iconReady = iconType === "auto" ? urlReady : Boolean(iconUrl.trim());
   const platformsRequired = types.includes("app");
   const platformsReady = !platformsRequired || selectedPlatforms.length > 0;
+  const slugReady = slug ? !slugError && !slugTaken : !slugRequired;
   const requiredFlags = [
-    iconReady,
-    Boolean(title.trim()),
-    Boolean(url.trim()) || urlOptional,
-    Boolean(shortDesc.trim()),
-    Boolean(description.trim()),
+    urlReady,
     types.length > 0,
     ...(platformsRequired ? [platformsReady] : []),
+    Boolean(title.trim()),
+    ...(slugRequired ? [Boolean(slug) && slugReady] : []),
+    iconReady,
+    Boolean(shortDesc.trim()),
+    Boolean(description.trim()),
   ];
   const requiredDone = requiredFlags.filter(Boolean).length;
   const railSections: FormRailSection[] = [
-    { id: "section-basic", title: "기본 정보", done: iconReady && Boolean(title.trim()) && (Boolean(url.trim()) || urlOptional) && Boolean(shortDesc.trim()) },
-    { id: "section-description", title: "상세 설명", done: Boolean(description.trim()) },
-    { id: "section-category", title: "분류", done: types.length > 0 && platformsReady },
+    { id: "section-link", title: "링크·종류", done: urlReady && types.length > 0 && platformsReady },
     { id: "section-source", title: "소스코드·라이선스", done: sourceType === "closed" || (Boolean(repoUrl.trim()) && !repoNotGithub && !repoMissing) },
-    { id: "section-visibility", title: "공개 범위·만든 사람", done: authorRole !== "team" || Boolean(teamName.trim()) },
+    { id: "section-basic", title: "이름·소개", done: Boolean(title.trim()) && slugReady && iconReady && Boolean(shortDesc.trim()) },
+    { id: "section-description", title: "상세 설명", done: Boolean(description.trim()) },
+    { id: "section-visibility", title: "만든 사람·공개 범위", done: authorRole !== "team" || Boolean(teamName.trim()) },
     // 포스터는 프로젝트가 있어야 만들 수 있어서 수정 화면에만 있다
     ...(isEdit && initialData?.id ? [{ id: "section-poster", title: "홍보 포스터", done: Boolean(initialData.poster_image_url) }] : []),
   ];
@@ -878,13 +911,243 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           </div>
         )}
 
-        {/* 1. 기본 정보 */}
-        <FormSection id="section-basic" title="기본 정보">
+        {/* 순서 = 만드는 사람이 따라가는 순서: 링크 → 소스코드 → 이름·소개 → 상세 설명 → 만든 사람·공개 범위.
+            링크가 있어야 아이콘이, 저장소가 있어야 라이선스·README 가 채워진다(2026-12-11) */}
+        {/* 1. 링크·종류 */}
+        <FormSection id="section-link" title="링크·종류">
+          <div className="grid gap-1.5" id="url_section">
+            <Label htmlFor="url" className={labelClass}>웹사이트 또는 다운로드 링크{!urlOptional && req}</Label>
+            <div className="relative">
+              <LinkIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden />
+              <Input
+                id="url"
+                value={url}
+                onChange={e => setUrl(e.target.value)}
+                readOnly={Boolean(domainUrl)}
+                aria-describedby={domainUrl ? "url_locked_hint" : undefined}
+                placeholder="https://..."
+                className={cn("h-11 rounded-xl pl-9", domainUrl && "bg-zinc-50 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400")}
+              />
+            </div>
+            {domainUrl && (
+              <p id="url_locked_hint" className={hintClass}>
+                도메인이 연결돼 있어서 방문 주소는 <span className="font-mono">{domainUrl.replace(/^https:\/\//, "")}</span>로 고정돼요. 다른 주소를 쓰려면{" "}
+                <a href="/domains" className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
+                  도메인 마련하기
+                </a>
+                에서 주소를 먼저 반납해요.
+              </p>
+            )}
+            {urlOptional && <p className={hintClass}>방문 주소는 비워도 돼요. 대곽나루 서버에 주소를 붙인 뒤에 바꿔도 돼요.</p>}
+            {previewAddress ? (
+              <div role="alert" className="grid gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                <p>
+                  <span className="font-semibold">며칠 뒤 사라지는 미리보기 주소예요.</span> {previewAddress.host}의 미리보기 주소는 기한이 지나면 안 열리고, 도메인 마련하기에도 쓸 수 없어요.
+                  원래 주소(<span className="font-mono">{previewAddress.live}</span>)를 넣어요.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setUrl(`https://${previewAddress.live}/`)}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 justify-self-start rounded-full border-rose-300 bg-white px-3 text-xs text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-zinc-900 dark:text-rose-300 dark:hover:bg-rose-950")}
+                >
+                  원래 주소로 바꾸기
+                </button>
+              </div>
+            ) : (
+              editDomainOffer && (
+                <p className={hintClass}>
+                  짧은 주소도 받을 수 있어요{editDomainOffer.suggestion && <> <span className="whitespace-nowrap">(예: <span className="font-mono">{editDomainOffer.suggestion}.dshs.dev</span>).</span></>}{!editDomainOffer.suggestion && "."}{" "}
+                  <a href={`/domains?project=${initialData?.id}`} className="whitespace-nowrap font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
+                    도메인 마련하기
+                  </a>
+                </p>
+              )
+            )}
+          </div>
+
+          <div className="grid gap-2.5" id="type_section">
+            <Label className={labelClass}>
+              프로그램 종류{req} <span className="font-medium text-zinc-500 dark:text-zinc-400">(여러 개)</span>
+            </Label>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {PROJECT_TYPES.map(pt => (
+                <SelectCard
+                  key={pt.value}
+                  icon={TYPE_ICONS[pt.value]}
+                  label={pt.label}
+                  description={typeDesc(pt.value)}
+                  selected={types.includes(pt.value)}
+                  onSelect={() => toggleType(pt.value)}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-2.5" id="platforms_section">
+            <Label className={labelClass}>지원 플랫폼{req}</Label>
+            <div className="flex flex-wrap gap-2">
+              {PLATFORMS.map(platform => (
+                <ToggleChip
+                  key={platform.value}
+                  pressed={selectedPlatforms.includes(platform.value)}
+                  disabled={isWebsite}
+                  onToggle={() => handlePlatformChange(platform.value, !selectedPlatforms.includes(platform.value))}
+                  label={platform.label}
+                  icon={PLATFORM_ICONS[platform.value]}
+                />
+              ))}
+            </div>
+            {isWebsite && (
+              <p className={hintClass}>웹사이트는 모든 플랫폼의 브라우저에서 열 수 있어서 전체 플랫폼이 자동으로 선택돼요.</p>
+            )}
+          </div>
+        </FormSection>
+
+        {/* 2. 소스코드·라이선스 */}
+        <FormSection id="section-source" title="소스코드·라이선스">
+          <div className="grid gap-2.5">
+            <Label className={labelClass}>소스코드 공개</Label>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {SOURCE_TYPES.map(stype => (
+                <ChoiceRow
+                  key={stype.value}
+                  icon={stype.value === "open" ? Code2 : Lock}
+                  label={stype.value === "open" ? "오픈소스" : "비공개"}
+                  description={stype.value === "open" ? "저장소 링크를 함께 올려요" : "코드는 공개하지 않아요"}
+                  selected={sourceType === stype.value}
+                  onSelect={() => handleSourceTypeChange(stype.value as SourceType)}
+                />
+              ))}
+            </div>
+          </div>
+
+          {sourceType === "open" && (
+            <div className="grid gap-1.5 animate-in fade-in slide-in-from-top-2" id="repo_url_section">
+              <Label htmlFor="repo_url" className={labelClass}>저장소 링크{req}</Label>
+              <div className="relative">
+                <Code2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden />
+                <Input id="repo_url" value={repoUrl} onChange={e => setRepoUrl(e.target.value)} onBlur={() => { setRepoChecked(true); void fillLicenseFromRepo(repoUrl); void checkRepoAccess(repoUrl); offerGithubFor(repoUrl); }} placeholder="https://github.com/username/repo" aria-invalid={repoChecked && (repoNotGithub || repoMissing)} aria-describedby={repoChecked && (repoNotGithub || repoMissing) ? "repo_url_error" : undefined} className="h-11 rounded-xl pl-9" />
+              </div>
+              {repoChecked && repoNotGithub && (
+                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
+                  GitHub 저장소 주소만 적을 수 있어요(예: https://github.com/username/repo). 사이트 주소는 위 &quot;방문 주소&quot;에, 코드가 GitHub에 없으면 소스코드를 &quot;비공개&quot;로 골라 주세요.
+                </p>
+              )}
+              {repoChecked && repoMissing && (
+                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
+                  저장소가 비공개이거나 없어서 다른 사람에겐 404로 보여요. GitHub에서 저장소를 공개(Public)로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 &quot;비공개&quot;로 골라 주세요.
+                </p>
+              )}
+              {showGithubOffer && (
+                <div className="mt-1 flex flex-col gap-3 rounded-xl border border-zinc-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
+                  <div className="grid gap-0.5">
+                    <p className="text-sm font-medium text-zinc-900 dark:text-white">프로필에도 GitHub를 추가할까요?</p>
+                    <p className={hintClass}>github.com/{githubOfferOwner} · 내 프로필 연락처에 바로 들어가요</p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGithubOffer("dismissed")}
+                      disabled={githubOffer === "saving"}
+                      className={buttonVariants({ variant: "ghost", className: "h-9 rounded-full px-4" })}
+                    >
+                      괜찮아요
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void addGithub()}
+                      disabled={githubOffer === "saving"}
+                      className={buttonVariants({ className: "h-9 rounded-full px-4" })}
+                    >
+                      {githubOffer === "saving" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
+                      추가하기
+                    </button>
+                  </div>
+                </div>
+              )}
+              {githubOfferError && showGithubOffer && (
+                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{githubOfferError}</p>
+              )}
+              {githubOffer === "done" && (
+                <p className={hintClass} aria-live="polite">프로필에 GitHub를 추가했어요 · github.com/{githubOfferOwner}</p>
+              )}
+            </div>
+          )}
+
+          <div className="grid gap-2.5">
+            <Label className={cn(labelClass, sourceType === "closed" && "opacity-40")}>허용하는 것</Label>
+            <div className="flex flex-wrap gap-2">
+              {LICENSE_FEATURES.map(lf => (
+                <ToggleChip
+                  key={lf.value}
+                  pressed={licenseFeatures.includes(lf.value)}
+                  onToggle={() => handleLicenseFeatureChange(lf.value, !licenseFeatures.includes(lf.value))}
+                  label={lf.label}
+                  disabled={sourceType === "closed"}
+                />
+              ))}
+              <ToggleChip pressed={hasCustomLicense} onToggle={() => { licenseOriginRef.current = "user"; setHasCustomLicense(!hasCustomLicense); }} label="기타 (직접 입력)" disabled={sourceType === "closed"} />
+            </div>
+            <p className={hintClass}>
+              {sourceType === "closed"
+                ? "소스코드를 비공개로 두면 라이선스 항목을 고를 수 없어요."
+                : "체크하지 않은 항목은 상세 페이지에 \"제한\"으로 표시돼요."}
+            </p>
+            {licenseLoading ? (
+              <p className={hintClass} aria-live="polite">GitHub에서 라이선스를 확인하고 있어요…</p>
+            ) : licenseError ? (
+              <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{licenseError}</p>
+            ) : licenseNote ? (
+              <p className={hintClass} aria-live="polite">{licenseNote}</p>
+            ) : null}
+            {hasCustomLicense && (
+              <div className="animate-in fade-in slide-in-from-top-2">
+                <Input value={licenseCustom} onChange={e => setLicenseCustom(e.target.value)} placeholder="기타 라이선스 조건" className="h-11 rounded-xl" />
+              </div>
+            )}
+          </div>
+        </FormSection>
+
+        {/* 3. 이름·소개 */}
+        <FormSection id="section-basic" title="이름·소개">
+          <div className="grid gap-1.5" id="title_section">
+            <Label htmlFor="title" className={labelClass}>프로젝트 이름{req}</Label>
+            <Input id="title" value={title} onChange={e => setTitle(e.target.value)} placeholder="예: 급식알리미" className="h-11 rounded-xl" />
+          </div>
+
+          <div className="grid gap-1.5" id="slug_section">
+            <Label htmlFor="slug" className={labelClass}>프로젝트 주소{slugRequired && req}</Label>
+            <div className="flex h-11 items-center rounded-xl border border-input pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+              <span className="shrink-0 font-mono text-sm text-zinc-500 dark:text-zinc-400" aria-hidden>dshs.dev/</span>
+              <input
+                id="slug"
+                value={slug}
+                onChange={e => { setSlugTouched(true); setTypedSlug(normalizeSlug(e.target.value)); }}
+                maxLength={SLUG_MAX}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="my-project"
+                aria-invalid={Boolean(slugError) || slugTaken}
+                aria-describedby="slug_status"
+                className="h-full min-w-0 flex-1 bg-transparent pr-3 font-mono text-sm outline-none placeholder:text-zinc-400"
+              />
+            </div>
+            <p
+              id="slug_status"
+              aria-live="polite"
+              className={cn("text-xs break-keep", slugError || slugTaken ? "font-medium text-rose-600 dark:text-rose-400" : slugFree ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400")}
+            >
+              {slugError ?? (slugTaken ? "이미 쓰는 주소예요." : slugFree ? "쓸 수 있는 주소예요." : slugNeedsCheck ? "확인하고 있어요…" : "영문 소문자·숫자·'-'로 적어요. 이 주소로 프로젝트 페이지가 열려요.")}
+              {savedSlug && slug !== savedSlug && ` 바꾸면 dshs.dev/${savedSlug} 는 더 열리지 않아요.`}
+            </p>
+          </div>
+
           <div className="grid gap-2" id="icon_section">
             <Label className={labelClass}>아이콘{req}</Label>
             <div className="flex items-start gap-4">
               <ProjectIcon
-                src={iconType === "auto" ? autoIconPreview : iconUrl || null}
+                src={iconType === "auto" ? (url.trim() ? autoIconPreview : null) : iconUrl || null}
                 fit={initialData?.icon_fit}
                 title={title || "?"}
                 className="h-[72px] w-[72px] shrink-0 rounded-[22%] ring-[3px] ring-white shadow-[0_8px_20px_-8px_rgba(0,0,0,0.25)] dark:ring-zinc-950"
@@ -895,7 +1158,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
                   <ToggleChip pressed={iconType === "auto"} onToggle={() => handleIconTypeChange("auto")} label="URL에서 자동 추출" icon={Globe} />
                   <ToggleChip pressed={iconType === "link"} onToggle={() => handleIconTypeChange("link")} label="직접 올리기" icon={ImageIcon} />
                 </div>
-                <p className={hintClass}>웹사이트 링크를 넣으면 파비콘을 가져와요. 마음에 안 들면 직접 올려요.</p>
+                <p className={hintClass}>맨 위에 적은 링크의 파비콘을 가져와요. 마음에 안 들면 직접 올려요.</p>
               </div>
             </div>
             {iconType === "link" && (
@@ -903,62 +1166,6 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
                 <ImageUploadInput value={iconUrl} onChange={handleIconChange} shape="square" previewSize="md" />
               </div>
             )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div className="grid gap-1.5" id="title_section">
-              <Label htmlFor="title" className={labelClass}>프로젝트 이름{req}</Label>
-              <Input id="title" value={title} onChange={e => setTitle(e.target.value)} placeholder="예: 급식알리미" className="h-11 rounded-xl" />
-            </div>
-            <div className="grid gap-1.5" id="url_section">
-              <Label htmlFor="url" className={labelClass}>웹사이트 또는 다운로드 링크{!urlOptional && req}</Label>
-              <div className="relative">
-                <LinkIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden />
-                <Input
-                  id="url"
-                  value={url}
-                  onChange={e => setUrl(e.target.value)}
-                  readOnly={Boolean(domainUrl)}
-                  aria-describedby={domainUrl ? "url_locked_hint" : undefined}
-                  placeholder="https://..."
-                  className={cn("h-11 rounded-xl pl-9", domainUrl && "bg-zinc-50 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400")}
-                />
-              </div>
-              {domainUrl && (
-                <p id="url_locked_hint" className={hintClass}>
-                  도메인이 연결돼 있어서 방문 주소는 <span className="font-mono">{domainUrl.replace(/^https:\/\//, "")}</span>로 고정돼요. 다른 주소를 쓰려면{" "}
-                  <a href="/domains" className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
-                    도메인 마련하기
-                  </a>
-                  에서 주소를 먼저 반납해요.
-                </p>
-              )}
-              {urlOptional && <p className={hintClass}>방문 주소는 비워도 돼요. 대곽나루 서버에 주소를 붙인 뒤에 바꿔도 돼요.</p>}
-              {previewAddress ? (
-                <div role="alert" className="grid gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
-                  <p>
-                    <span className="font-semibold">며칠 뒤 사라지는 미리보기 주소예요.</span> {previewAddress.host}의 미리보기 주소는 기한이 지나면 안 열리고, 도메인 마련하기에도 쓸 수 없어요.
-                    원래 주소(<span className="font-mono">{previewAddress.live}</span>)를 넣어요.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setUrl(`https://${previewAddress.live}/`)}
-                    className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 justify-self-start rounded-full border-rose-300 bg-white px-3 text-xs text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-zinc-900 dark:text-rose-300 dark:hover:bg-rose-950")}
-                  >
-                    원래 주소로 바꾸기
-                  </button>
-                </div>
-              ) : (
-                editDomainOffer && (
-                  <p className={hintClass}>
-                    짧은 주소도 받을 수 있어요{editDomainOffer.suggestion && <> <span className="whitespace-nowrap">(예: <span className="font-mono">{editDomainOffer.suggestion}.dshs.dev</span>).</span></>}{!editDomainOffer.suggestion && "."}{" "}
-                    <a href={`/domains?project=${initialData?.id}`} className="whitespace-nowrap font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800 dark:text-teal-400 dark:hover:text-teal-300">
-                      도메인 마련하기
-                    </a>
-                  </p>
-                )
-              )}
-            </div>
           </div>
 
           <div className="grid gap-1.5" id="short_description_section">
@@ -977,9 +1184,31 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
             />
             <p className={hintClass}>탐색 카드에 2줄까지 보여요. 60자 안쪽이 좋아요.</p>
           </div>
+
+          <div className="grid gap-2.5">
+            <Label className={labelClass}>
+              카테고리 <span className="font-medium text-zinc-500 dark:text-zinc-400">(여러 개)</span>
+            </Label>
+            <div className="flex flex-wrap gap-2">
+              {FEATURES.map(feature => (
+                <ToggleChip
+                  key={feature.value}
+                  pressed={selectedFeatures.includes(feature.value)}
+                  onToggle={() => handleFeatureChange(feature.value, !selectedFeatures.includes(feature.value))}
+                  label={feature.label}
+                  icon={CATEGORY_ICONS[feature.value]}
+                />
+              ))}
+            </div>
+            {selectedFeatures.includes("other") && (
+              <div className="animate-in fade-in slide-in-from-top-2">
+                <Input placeholder="기타 기능/카테고리를 직접 적어 주세요" value={featureCustom} onChange={e => setFeatureCustom(e.target.value)} className="h-11 rounded-xl" />
+              </div>
+            )}
+          </div>
         </FormSection>
 
-        {/* 2. 상세 설명 */}
+        {/* 4. 상세 설명 */}
         <FormSection id="section-description" title="상세 설명" hint="마크다운">
           <div className="grid gap-2.5" id="description_section">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1115,240 +1344,8 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           </div>
         </FormSection>
 
-        {/* 3. 분류 */}
-        <FormSection id="section-category" title="분류">
-          <div className="grid gap-2.5" id="type_section">
-            <Label className={labelClass}>
-              프로그램 종류{req} <span className="font-medium text-zinc-500 dark:text-zinc-400">(여러 개)</span>
-            </Label>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {PROJECT_TYPES.map(pt => (
-                <SelectCard
-                  key={pt.value}
-                  icon={TYPE_ICONS[pt.value]}
-                  label={pt.label}
-                  description={typeDesc(pt.value)}
-                  selected={types.includes(pt.value)}
-                  onSelect={() => toggleType(pt.value)}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-2.5" id="platforms_section">
-            <Label className={labelClass}>지원 플랫폼{req}</Label>
-            <div className="flex flex-wrap gap-2">
-              {PLATFORMS.map(platform => (
-                <ToggleChip
-                  key={platform.value}
-                  pressed={selectedPlatforms.includes(platform.value)}
-                  disabled={isWebsite}
-                  onToggle={() => handlePlatformChange(platform.value, !selectedPlatforms.includes(platform.value))}
-                  label={platform.label}
-                  icon={PLATFORM_ICONS[platform.value]}
-                />
-              ))}
-            </div>
-            {isWebsite && (
-              <p className={hintClass}>웹사이트는 모든 플랫폼의 브라우저에서 열 수 있어서 전체 플랫폼이 자동으로 선택돼요.</p>
-            )}
-          </div>
-
-          <div className="grid gap-2.5">
-            <Label className={labelClass}>
-              카테고리 <span className="font-medium text-zinc-500 dark:text-zinc-400">(여러 개)</span>
-            </Label>
-            <div className="flex flex-wrap gap-2">
-              {FEATURES.map(feature => (
-                <ToggleChip
-                  key={feature.value}
-                  pressed={selectedFeatures.includes(feature.value)}
-                  onToggle={() => handleFeatureChange(feature.value, !selectedFeatures.includes(feature.value))}
-                  label={feature.label}
-                  icon={CATEGORY_ICONS[feature.value]}
-                />
-              ))}
-            </div>
-            {selectedFeatures.includes("other") && (
-              <div className="animate-in fade-in slide-in-from-top-2">
-                <Input placeholder="기타 기능/카테고리를 직접 적어 주세요" value={featureCustom} onChange={e => setFeatureCustom(e.target.value)} className="h-11 rounded-xl" />
-              </div>
-            )}
-          </div>
-        </FormSection>
-
-        {/* 4. 소스코드·라이선스 */}
-        <FormSection id="section-source" title="소스코드·라이선스">
-          <div className="grid gap-2.5">
-            <Label className={labelClass}>소스코드 공개</Label>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {SOURCE_TYPES.map(stype => (
-                <ChoiceRow
-                  key={stype.value}
-                  icon={stype.value === "open" ? Code2 : Lock}
-                  label={stype.value === "open" ? "오픈소스" : "비공개"}
-                  description={stype.value === "open" ? "저장소 링크를 함께 올려요" : "코드는 공개하지 않아요"}
-                  selected={sourceType === stype.value}
-                  onSelect={() => handleSourceTypeChange(stype.value as SourceType)}
-                />
-              ))}
-            </div>
-          </div>
-
-          {sourceType === "open" && (
-            <div className="grid gap-1.5 animate-in fade-in slide-in-from-top-2" id="repo_url_section">
-              <Label htmlFor="repo_url" className={labelClass}>저장소 링크{req}</Label>
-              <div className="relative">
-                <Code2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden />
-                <Input id="repo_url" value={repoUrl} onChange={e => setRepoUrl(e.target.value)} onBlur={() => { setRepoChecked(true); void fillLicenseFromRepo(repoUrl); void checkRepoAccess(repoUrl); offerGithubFor(repoUrl); }} placeholder="https://github.com/username/repo" aria-invalid={repoChecked && (repoNotGithub || repoMissing)} aria-describedby={repoChecked && (repoNotGithub || repoMissing) ? "repo_url_error" : undefined} className="h-11 rounded-xl pl-9" />
-              </div>
-              {repoChecked && repoNotGithub && (
-                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
-                  GitHub 저장소 주소만 적을 수 있어요(예: https://github.com/username/repo). 사이트 주소는 위 &quot;방문 주소&quot;에, 코드가 GitHub에 없으면 소스코드를 &quot;비공개&quot;로 골라 주세요.
-                </p>
-              )}
-              {repoChecked && repoMissing && (
-                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
-                  저장소가 비공개이거나 없어서 다른 사람에겐 404로 보여요. GitHub에서 저장소를 공개(Public)로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 &quot;비공개&quot;로 골라 주세요.
-                </p>
-              )}
-              {showGithubOffer && (
-                <div className="mt-1 flex flex-col gap-3 rounded-xl border border-zinc-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
-                  <div className="grid gap-0.5">
-                    <p className="text-sm font-medium text-zinc-900 dark:text-white">프로필에도 GitHub를 추가할까요?</p>
-                    <p className={hintClass}>github.com/{githubOfferOwner} · 내 프로필 연락처에 바로 들어가요</p>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setGithubOffer("dismissed")}
-                      disabled={githubOffer === "saving"}
-                      className={buttonVariants({ variant: "ghost", className: "h-9 rounded-full px-4" })}
-                    >
-                      괜찮아요
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void addGithub()}
-                      disabled={githubOffer === "saving"}
-                      className={buttonVariants({ className: "h-9 rounded-full px-4" })}
-                    >
-                      {githubOffer === "saving" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
-                      추가하기
-                    </button>
-                  </div>
-                </div>
-              )}
-              {githubOfferError && showGithubOffer && (
-                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{githubOfferError}</p>
-              )}
-              {githubOffer === "done" && (
-                <p className={hintClass} aria-live="polite">프로필에 GitHub를 추가했어요 · github.com/{githubOfferOwner}</p>
-              )}
-            </div>
-          )}
-
-          <div className="grid gap-2.5">
-            <Label className={cn(labelClass, sourceType === "closed" && "opacity-40")}>허용하는 것</Label>
-            <div className="flex flex-wrap gap-2">
-              {LICENSE_FEATURES.map(lf => (
-                <ToggleChip
-                  key={lf.value}
-                  pressed={licenseFeatures.includes(lf.value)}
-                  onToggle={() => handleLicenseFeatureChange(lf.value, !licenseFeatures.includes(lf.value))}
-                  label={lf.label}
-                  disabled={sourceType === "closed"}
-                />
-              ))}
-              <ToggleChip pressed={hasCustomLicense} onToggle={() => { licenseOriginRef.current = "user"; setHasCustomLicense(!hasCustomLicense); }} label="기타 (직접 입력)" disabled={sourceType === "closed"} />
-            </div>
-            <p className={hintClass}>
-              {sourceType === "closed"
-                ? "소스코드를 비공개로 두면 라이선스 항목을 고를 수 없어요."
-                : "체크하지 않은 항목은 상세 페이지에 \"제한\"으로 표시돼요."}
-            </p>
-            {licenseLoading ? (
-              <p className={hintClass} aria-live="polite">GitHub에서 라이선스를 확인하고 있어요…</p>
-            ) : licenseError ? (
-              <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{licenseError}</p>
-            ) : licenseNote ? (
-              <p className={hintClass} aria-live="polite">{licenseNote}</p>
-            ) : null}
-            {hasCustomLicense && (
-              <div className="animate-in fade-in slide-in-from-top-2">
-                <Input value={licenseCustom} onChange={e => setLicenseCustom(e.target.value)} placeholder="기타 라이선스 조건" className="h-11 rounded-xl" />
-              </div>
-            )}
-          </div>
-        </FormSection>
-
-        {/* 5. 공개 범위·만든 사람 */}
-        <FormSection id="section-visibility" title="공개 범위·만든 사람">
-          <div className="grid gap-2.5">
-            <Label className={labelClass}>공개 여부</Label>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {VISIBILITY.map(v => (
-                <ChoiceRow
-                  key={v.value}
-                  icon={v.value === "public" ? Globe : Lock}
-                  label={v.label}
-                  description={v.value === "public" ? "누구나 볼 수 있어요" : "내가 고른 사람만 볼 수 있어요"}
-                  selected={visibility === v.value}
-                  onSelect={() => setVisibility(v.value as Visibility)}
-                  disabled={Boolean(lock) && v.value === "public"}
-                  disabledReason={lock && v.value === "public" ? "관리자가 잠가서 공개할 수 없어요" : null}
-                />
-              ))}
-            </div>
-          </div>
-
-          {lock && <LockNotice reason={lock.reason} />}
-
-          {visibility === "private" && (
-            <div className="animate-in fade-in slide-in-from-top-2">
-              <div className="space-y-2">
-                <Label className="text-[13px] font-semibold text-zinc-900 dark:text-white">열람을 허용할 사용자 <span className="font-medium text-zinc-500 dark:text-zinc-400">(@ts.hs.kr)</span></Label>
-                <div className="flex gap-2">
-                  <Input 
-                    value={currentUser}
-                    onChange={(e) => { setCurrentUser(e.target.value); setUserError(""); }}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllowedUser(); } }}
-                    placeholder="이메일 입력 후 추가 버튼 또는 엔터" 
-                    className={cn("h-11 rounded-xl flex-1", userError && "border-red-500 focus-visible:ring-red-500")} 
-                  />
-                  <button 
-                    type="button" 
-                    onClick={addAllowedUser}
-                    aria-label="접근 허용 사용자 추가"
-                    className={cn(buttonVariants({ variant: "outline" }), "h-11 rounded-xl px-4")}
-                  >
-                    <Plus className="w-4 h-4" aria-hidden />
-                  </button>
-                </div>
-                {userError && <p className="text-xs text-red-500 mt-1">{userError}</p>}
-                {shownAllowedUsers.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    {shownAllowedUsers.map(user => {
-                      const isTeamMember = authorRole === 'team' && teamMembers.includes(user);
-                      return (
-                        <div key={user} className={cn("flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-medium", isTeamMember ? "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300")}>
-                          {user}
-                          {isTeamMember ? (
-                            <span className="text-xs text-blue-500 dark:text-blue-400 ml-0.5">팀원</span>
-                          ) : (
-                            <button type="button" onClick={() => removeAllowedUser(user)} aria-label={`${user} 접근 허용 빼기`} className="text-zinc-400 hover:text-red-500 rounded-full p-0.5">
-                              <X className="w-3.5 h-3.5" aria-hidden />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
+        {/* 5. 만든 사람·공개 범위 */}
+        <FormSection id="section-visibility" title="만든 사람·공개 범위">
           <div className="grid gap-2.5">
             <Label className={labelClass}>만든 사람</Label>
             <div className="grid gap-2.5 sm:grid-cols-3">
@@ -1426,6 +1423,71 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
                           </div>
                           {!isMe && (
                             <button type="button" onClick={() => removeTeamMember(email)} aria-label={`팀원 ${name} 빼기`} className="text-zinc-400 hover:text-red-500 rounded-full p-0.5 shrink-0">
+                              <X className="w-3.5 h-3.5" aria-hidden />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-2.5">
+            <Label className={labelClass}>공개 여부</Label>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {VISIBILITY.map(v => (
+                <ChoiceRow
+                  key={v.value}
+                  icon={v.value === "public" ? Globe : Lock}
+                  label={v.label}
+                  description={v.value === "public" ? "누구나 볼 수 있어요" : "내가 고른 사람만 볼 수 있어요"}
+                  selected={visibility === v.value}
+                  onSelect={() => setVisibility(v.value as Visibility)}
+                  disabled={Boolean(lock) && v.value === "public"}
+                  disabledReason={lock && v.value === "public" ? "관리자가 잠가서 공개할 수 없어요" : null}
+                />
+              ))}
+            </div>
+          </div>
+
+          {lock && <LockNotice reason={lock.reason} />}
+
+          {visibility === "private" && (
+            <div className="animate-in fade-in slide-in-from-top-2">
+              <div className="space-y-2">
+                <Label className="text-[13px] font-semibold text-zinc-900 dark:text-white">열람을 허용할 사용자 <span className="font-medium text-zinc-500 dark:text-zinc-400">(@ts.hs.kr)</span></Label>
+                <div className="flex gap-2">
+                  <Input 
+                    value={currentUser}
+                    onChange={(e) => { setCurrentUser(e.target.value); setUserError(""); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addAllowedUser(); } }}
+                    placeholder="이메일 입력 후 추가 버튼 또는 엔터" 
+                    className={cn("h-11 rounded-xl flex-1", userError && "border-red-500 focus-visible:ring-red-500")} 
+                  />
+                  <button 
+                    type="button" 
+                    onClick={addAllowedUser}
+                    aria-label="접근 허용 사용자 추가"
+                    className={cn(buttonVariants({ variant: "outline" }), "h-11 rounded-xl px-4")}
+                  >
+                    <Plus className="w-4 h-4" aria-hidden />
+                  </button>
+                </div>
+                {userError && <p className="text-xs text-red-500 mt-1">{userError}</p>}
+                {shownAllowedUsers.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {shownAllowedUsers.map(user => {
+                      const isTeamMember = authorRole === 'team' && teamMembers.includes(user);
+                      return (
+                        <div key={user} className={cn("flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-medium", isTeamMember ? "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300")}>
+                          {user}
+                          {isTeamMember ? (
+                            <span className="text-xs text-blue-500 dark:text-blue-400 ml-0.5">팀원</span>
+                          ) : (
+                            <button type="button" onClick={() => removeAllowedUser(user)} aria-label={`${user} 접근 허용 빼기`} className="text-zinc-400 hover:text-red-500 rounded-full p-0.5">
                               <X className="w-3.5 h-3.5" aria-hidden />
                             </button>
                           )}
@@ -1551,7 +1613,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           <DialogHeader>
             <DialogTitle className="text-lg">GitHub README 가져오기</DialogTitle>
             <DialogDescription>
-              저장소의 README로 상세 설명을 채워요. 저장소 링크는 아래 ‘소스코드’ 칸에도 같이 들어가요.
+              저장소의 README로 상세 설명을 채워요. 저장소 링크는 위 ‘소스코드’ 칸에도 같이 들어가요.
             </DialogDescription>
           </DialogHeader>
           <div className="grid min-w-0 gap-3">
