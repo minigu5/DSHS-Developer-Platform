@@ -63,7 +63,7 @@ paths:
 ### 프로젝트 주소 `dshs.dev/<이름>` (2026-12-11 사용자 요청)
 - `projects.slug`(migration `20261211100000`, UNIQUE, 모양·예약어 CHECK, anon/authenticated SELECT GRANT). 규칙·예시 이름·경로는 `src/lib/projects/slug.ts`(`projectPath`). **최상위 경로를 새로 만들면 `RESERVED_SLUGS`와 DB CHECK(새 migration)에 넣을 것** — `slug.test.ts`가 src/app 과 비교한다(예약어를 늘리면 테스트가 읽는 migration 도 새 파일로 바꿀 것).
 - 새 등록은 필수(방문 주소에서 예시를 자동 입력), 이름이 없던 옛 프로젝트는 수정 때 비워도 되고 한 번 정하면 바꿀 수만 있다. 바꾸면 옛 이름은 열리지 않는다. 중복 확인은 DB 함수 `project_slug_available`(비공개까지 봄).
-- 화면: `app/(nav)/[slug]/page.tsx`(loading.tsx 를 두지 않는다 — 두면 없는 주소가 404 대신 200). `/projects/<id>`는 늘 열리고 이름이 있으면 `/<이름>`으로 넘긴다(쿼리 유지). 사이트 안 링크·포스터 QR 은 `/projects/<id>` 그대로 둔다. 빠른 상세는 받은 뒤 주소만 `/<이름>`으로 바꾼다. canonical·sitemap 은 `/<이름>`.
+- 화면: `app/(nav)/[slug]/page.tsx`(loading.tsx 를 두지 않는다 — 두면 없는 주소가 404 대신 200). `/projects/<id>`는 늘 열리고 이름이 있으면 `/<이름>`으로 넘긴다(쿼리 유지) — **미들웨어가 바로 307**(`PROJECT_BY_ID`, 2026-12-12: 페이지에서 `redirect()`하면 뼈대가 뜬 뒤 브라우저가 한 번 더 요청해 느렸다), 페이지의 `redirect()`는 읽기 실패 때의 예비. 사이트 안 링크·포스터 QR 은 `/projects/<id>` 그대로 둔다. 빠른 상세는 받은 뒤 주소만 `/<이름>`으로 바꾼다. canonical·sitemap 은 `/<이름>`.
 - 옛 프로젝트 33개는 2026-12-11에 모두 이름을 채웠다.
 
 ### 프로젝트 상세 (`src/app/(nav)/projects/[id]/(detail)/page.tsx`)

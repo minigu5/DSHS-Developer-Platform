@@ -9,6 +9,9 @@ import { updateSession } from '@/lib/supabase/middleware';
 // 로그인이 강제되는 경로 prefix. 메인/탐색/상세는 비로그인도 열람 가능.
 const PROTECTED_PREFIXES = ['/projects/new', '/haejwo/new', '/announcements/new', '/me', '/domains', '/admin', '/posters'] as const;
 
+// 프로젝트 옛 주소 /projects/<uuid> (뒤에 더 붙은 /edit·/poster 는 제외)
+const PROJECT_BY_ID = /^\/projects\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+
 // 온보딩 완료 여부를 캐시하는 쿠키 이름 (운영은 __Host- 접두사 — cookie-options.ts)
 const ONBOARDING_COOKIE = ONBOARDING_COOKIE_NAME;
 
@@ -68,6 +71,18 @@ export async function middleware(request: NextRequest) {
     url.pathname = '/';
     url.search = '';
     return redirectWithSession(url);
+  }
+
+  // 이름(주소)이 있는 프로젝트의 옛 주소 /projects/<id> 는 여기서 바로 /<이름> 으로 보낸다 — 페이지에서 넘기면 뼈대가 먼저 뜨고
+  // 브라우저가 한 번 더 요청해야 해서 느렸다(2026-12-12). 로그인한 사람의 권한으로 읽으니 안 보이는 프로젝트는 그대로 두고, 읽기에 실패해도 페이지가 넘긴다.
+  const projectById = pathname.match(PROJECT_BY_ID);
+  if (projectById) {
+    const { data } = await supabase.from('projects').select('slug').eq('id', projectById[1]).maybeSingle();
+    if (data?.slug) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/${data.slug}`;
+      return redirectWithSession(url);
+    }
   }
 
   // 처리방침 동의 확인 결과를 쿠키로 캐시. 동의했으면 DB 조회 없이 쿠키만 본다.
