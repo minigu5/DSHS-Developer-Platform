@@ -82,6 +82,7 @@ async function fetchHomeData(): Promise<HomeData> {
       .from("projects")
       .select(`
         id,
+        slug,
         title,
         short_description,
         types,

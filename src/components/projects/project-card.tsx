@@ -6,6 +6,7 @@ import { cn, isExternalImage } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ProjectIcon } from "@/components/projects/project-icon";
+import { projectPath } from "@/lib/projects/slug";
 import { ANONYMOUS_AUTHOR, PLATFORMS, projectTypeLabels } from "@/lib/constants";
 import { heartCountOf } from "@/lib/hearts";
 import { HeartButton } from "@/components/projects/heart-button";
@@ -16,6 +17,8 @@ import { awardsOf, type AwardRow } from "@/lib/awards";
 // users join 결과는 supabase 가 객체 또는 배열로 줄 수 있어 둘 다 허용.
 export type ProjectCardData = {
   id: string;
+  /** 프로젝트 주소 dshs.dev/<이름> — 없으면(옛 프로젝트) /projects/<id> */
+  slug?: string | null;
   title: string;
   short_description: string | null;
   types: string[] | null;
@@ -261,7 +264,8 @@ export function ProjectCard({ project, mode = 'showcase', authorFallback, heart 
         z-10 puts it above the z-0 content but below the z-20 interactive elements.
       */}
       <Link 
-        href={`/projects/${project.id}`} 
+        href={projectPath({ id: project.id, slug: project.slug ?? null })}
+        data-quick-id={project.id}
         className="absolute inset-0 z-10 rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600" 
         aria-label={`${project.title} 상세보기`}
       />

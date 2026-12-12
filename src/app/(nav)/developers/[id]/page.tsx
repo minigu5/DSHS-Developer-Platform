@@ -56,7 +56,7 @@ const riseDelay = (ms: number) => ({ "--rise-delay": `${ms}ms` }) as React.CSSPr
  */
 import { AWARDS_SELECT } from "@/lib/awards";
 
-const CARD_COLUMNS = `id, title, short_description, types, platforms, author_role, team_name, team_icon_url, icon_url, icon_fit, features, public_author_id, visibility,
+const CARD_COLUMNS = `id, slug, title, short_description, types, platforms, author_role, team_name, team_icon_url, icon_url, icon_fit, features, public_author_id, visibility,
   users!projects_public_author_id_fkey (*), heart_count, project_comments(id), ${AWARDS_SELECT}`;
 
 type FavoriteRow = { created_at: string; projects: ProjectCardData | null };

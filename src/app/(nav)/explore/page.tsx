@@ -16,6 +16,7 @@ import { parseExploreQuery } from "@/lib/explore-query";
 // users 는 (*) 로 받지 않는다 — 카드 데이터는 페이지 소스에 실려 비로그인·검색 로봇에게도 간다(이메일 노출).
 const PROJECT_SELECT = `
   id,
+  slug,
   title,
   short_description,
   types,

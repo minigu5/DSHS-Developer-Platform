@@ -33,6 +33,8 @@ import { preloadMarkdown } from "@/components/shared/markdown";
 const PROJECT_PATH =
   /^\/projects\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 
+const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // ── 지금 열린 상세(페이지마다 하나라 모듈 변수로 둔다) ──
 type Opened = { id: string; from: string; scrollY: number; path: string };
 let opened: Opened | null = null;
@@ -129,9 +131,12 @@ function quickTargetOf(e: MouseEvent | PointerEvent): string | null {
   if ((a.target && a.target !== "_self") || a.hasAttribute("download"))
     return null;
   const url = new URL(a.href);
+  // 카드 링크는 /<이름> 이라 주소로는 프로젝트를 못 알아본다 — data-quick-id 로 알려 준다
+  const quickId = a.dataset.quickId;
   if (url.origin !== window.location.origin || url.search || url.hash)
     return null;
   if (url.pathname === window.location.pathname) return null;
+  if (quickId && PROJECT_ID.test(quickId)) return quickId;
   return PROJECT_PATH.exec(url.pathname)?.[1] ?? null;
 }
 

@@ -8,6 +8,7 @@ import { ProjectIcon } from "@/components/projects/project-icon";
 import type { ProjectCardData } from "@/components/projects/project-card";
 import { AwardBadge } from "@/components/projects/award-badge";
 import { awardsOf } from "@/lib/awards";
+import { projectPath } from "@/lib/projects/slug";
 
 function authorOf(p: ProjectCardData): { name: string; avatar: string | null } {
   if (p.author_role === "anonymous") return { name: ANONYMOUS_AUTHOR, avatar: null };
@@ -33,7 +34,8 @@ export function HomeProjectCard({ project, className }: { project: ProjectCardDa
 
   return (
     <Link
-      href={`/projects/${project.id}`}
+      href={projectPath({ id: project.id, slug: project.slug ?? null })}
+      data-quick-id={project.id}
       className={cn(
         "flex h-full flex-col rounded-[20px] border border-zinc-200 bg-white transition-colors hover:border-zinc-400",
         "dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-600",
