@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { normalizeSlug, projectPath, RESERVED_SLUGS, suggestSlug, validateSlug } from './slug.ts'
+import { normalizeSlug, slugFromTitle, projectPath, RESERVED_SLUGS, suggestSlug, validateSlug } from './slug.ts'
 
 test('다듬기·검사', () => {
   assert.equal(normalizeSlug('DSHS Dev_x'), 'dshs-dev-x')
@@ -17,6 +17,14 @@ test('방문 주소에서 이름 예시', () => {
   assert.equal(suggestSlug('https://xn--9d0bw1i8usvmp.dshs.dev/'), '')
   assert.equal(suggestSlug('https://example.com/'), '')
   assert.equal(suggestSlug('아직 쓰는 중'), '')
+})
+
+test('영문 제목에서 이름 예시', () => {
+  assert.equal(slugFromTitle('My App'), 'my-app')
+  assert.equal(slugFromTitle('Stir & Evolve'), '')
+  assert.equal(slugFromTitle('급식알리미'), '')
+  assert.equal(slugFromTitle('A'), '')
+  assert.equal(slugFromTitle('Explore'), '')
 })
 
 test('주소 경로', () => {

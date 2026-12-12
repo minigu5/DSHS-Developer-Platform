@@ -35,7 +35,7 @@ import { Markdown } from "@/components/shared/markdown";
 import { ConfirmNameInput } from "@/components/shared/confirm-name-input";
 import { nameMatches } from "@/lib/confirm-name";
 import { parseGithubRepo } from "@/lib/github-readme";
-import { normalizeSlug, projectPath, slugProblem, suggestSlug, SLUG_MAX } from "@/lib/projects/slug";
+import { normalizeSlug, projectPath, slugFromTitle, slugProblem, suggestSlug, SLUG_MAX } from "@/lib/projects/slug";
 import type { RepoStatus } from "@/lib/github-repo-check";
 import { deleteProject, refreshIconFit } from "@/lib/projects/actions";
 import { parseIconFit } from "@/lib/icon-fit";
@@ -184,7 +184,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
   const savedSlug = initialData?.slug ?? "";
   const [typedSlug, setTypedSlug] = useState<string>(savedSlug);
   const [slugTouched, setSlugTouched] = useState(false);
-  const slug = isEdit || slugTouched ? typedSlug : suggestSlug(url);
+  const slug = isEdit || slugTouched ? typedSlug : (suggestSlug(url) || slugFromTitle(title));
   const slugRequired = !isEdit || Boolean(savedSlug);
   const slugError = slug ? slugProblem(slug) : null;
   const slugNeedsCheck = Boolean(slug) && !slugError && slug !== savedSlug;
@@ -665,21 +665,6 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
       return;
     }
 
-    if (!shortDesc) {
-      fail("간단 설명을 입력해주세요.", "short_description_section");
-      return;
-    }
-
-    if (shortDesc.length > 100) {
-      fail("간단 설명은 100자 이내여야 합니다.", "short_description_section");
-      return;
-    }
-
-    if (!url && !urlOptional) {
-      fail("웹사이트 또는 다운로드 링크를 입력해주세요.", "url_section");
-      return;
-    }
-
     if (slugRequired && !slug) {
       fail("프로젝트 주소로 쓸 영문 이름을 적어 주세요.", "slug_section");
       return;
@@ -692,6 +677,21 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
 
     if (slugNeedsCheck && (await checkSlug(slug)) === false) {
       fail(`dshs.dev/${slug} 는 이미 쓰는 주소예요. 다른 이름을 적어 주세요.`, "slug_section");
+      return;
+    }
+
+    if (!shortDesc) {
+      fail("간단 설명을 입력해주세요.", "short_description_section");
+      return;
+    }
+
+    if (shortDesc.length > 100) {
+      fail("간단 설명은 100자 이내여야 합니다.", "short_description_section");
+      return;
+    }
+
+    if (!url && !urlOptional) {
+      fail("웹사이트 또는 다운로드 링크를 입력해주세요.", "url_section");
       return;
     }
 
@@ -862,7 +862,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
     }
   };
 
-  // 목차 레일·필수 항목 집계 — 필수: 이름, 간단 설명, 링크, 주소, 아이콘, 종류, (앱일 때만) 플랫폼, 상세 설명 — handleSubmit 검사와 같게
+  // 목차 레일·필수 항목 집계 — 필수: 이름, 주소, 간단 설명, 링크, 아이콘, 종류, (앱일 때만) 플랫폼, 상세 설명 — handleSubmit 검사와 같게
   const urlReady = Boolean(url.trim()) || urlOptional;
   const iconReady = iconType === "auto" ? urlReady : Boolean(iconUrl.trim());
   const platformsRequired = types.includes("app");
@@ -870,9 +870,9 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
   const slugReady = slug ? !slugError && !slugTaken : !slugRequired;
   const requiredFlags = [
     Boolean(title.trim()),
+    ...(slugRequired ? [Boolean(slug) && slugReady] : []),
     Boolean(shortDesc.trim()),
     urlReady,
-    ...(slugRequired ? [Boolean(slug) && slugReady] : []),
     iconReady,
     types.length > 0,
     ...(platformsRequired ? [platformsReady] : []),
@@ -918,6 +918,34 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           <div className="grid gap-1.5" id="title_section">
             <Label htmlFor="title" className={labelClass}>프로젝트 이름{req}</Label>
             <Input id="title" value={title} onChange={e => setTitle(e.target.value)} placeholder="예: 급식알리미" className="h-11 rounded-xl" />
+          </div>
+
+          <div className="grid gap-1.5" id="slug_section">
+            <Label htmlFor="slug" className={labelClass}>프로젝트 주소{slugRequired && req}</Label>
+            <div className="flex h-11 items-center rounded-xl border border-input pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+              <span className="shrink-0 font-mono text-sm text-zinc-500 dark:text-zinc-400" aria-hidden>dshs.dev/</span>
+              <input
+                id="slug"
+                value={slug}
+                onChange={e => { setSlugTouched(true); setTypedSlug(normalizeSlug(e.target.value)); }}
+                maxLength={SLUG_MAX}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="my-project"
+                aria-invalid={Boolean(slugError) || slugTaken}
+                aria-describedby="slug_status"
+                className="h-full min-w-0 flex-1 bg-transparent pr-3 font-mono text-sm outline-none placeholder:text-zinc-400"
+              />
+            </div>
+            <p
+              id="slug_status"
+              aria-live="polite"
+              className={cn("text-xs break-keep", slugError || slugTaken ? "font-medium text-rose-600 dark:text-rose-400" : slugFree ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400")}
+            >
+              {slugError ?? (slugTaken ? "이미 쓰는 주소예요." : slugFree ? "쓸 수 있는 주소예요." : slugNeedsCheck ? "확인하고 있어요…" : "영문 소문자·숫자·'-'로 적어요. 이 주소로 프로젝트 페이지가 열려요.")}
+              {savedSlug && slug !== savedSlug && ` 바꾸면 dshs.dev/${savedSlug} 는 더 열리지 않아요.`}
+            </p>
           </div>
 
           <div className="grid gap-1.5" id="short_description_section">
@@ -1010,34 +1038,6 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
                 <ImageUploadInput value={iconUrl} onChange={handleIconChange} shape="square" previewSize="md" />
               </div>
             )}
-          </div>
-
-          <div className="grid gap-1.5" id="slug_section">
-            <Label htmlFor="slug" className={labelClass}>프로젝트 주소{slugRequired && req}</Label>
-            <div className="flex h-11 items-center rounded-xl border border-input pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-              <span className="shrink-0 font-mono text-sm text-zinc-500 dark:text-zinc-400" aria-hidden>dshs.dev/</span>
-              <input
-                id="slug"
-                value={slug}
-                onChange={e => { setSlugTouched(true); setTypedSlug(normalizeSlug(e.target.value)); }}
-                maxLength={SLUG_MAX}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="my-project"
-                aria-invalid={Boolean(slugError) || slugTaken}
-                aria-describedby="slug_status"
-                className="h-full min-w-0 flex-1 bg-transparent pr-3 font-mono text-sm outline-none placeholder:text-zinc-400"
-              />
-            </div>
-            <p
-              id="slug_status"
-              aria-live="polite"
-              className={cn("text-xs break-keep", slugError || slugTaken ? "font-medium text-rose-600 dark:text-rose-400" : slugFree ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400")}
-            >
-              {slugError ?? (slugTaken ? "이미 쓰는 주소예요." : slugFree ? "쓸 수 있는 주소예요." : slugNeedsCheck ? "확인하고 있어요…" : "영문 소문자·숫자·'-'로 적어요. 이 주소로 프로젝트 페이지가 열려요.")}
-              {savedSlug && slug !== savedSlug && ` 바꾸면 dshs.dev/${savedSlug} 는 더 열리지 않아요.`}
-            </p>
           </div>
         </FormSection>
 

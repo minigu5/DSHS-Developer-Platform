@@ -51,6 +51,12 @@ export function suggestSlug(url: string): string {
   return !name.startsWith('xn--') && validateSlug(name).ok ? name : ''
 }
 
+/** 영문 이름이면 그대로 주소 예시로 — "My App" → my-app. 한글 등이 섞여 쓸 수 없으면 빈 문자열 */
+export function slugFromTitle(title: string): string {
+  const slug = normalizeSlug(title.trim()).replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, SLUG_MAX)
+  return validateSlug(slug).ok && /^[a-zA-Z0-9\s_-]+$/.test(title.trim()) ? slug : ''
+}
+
 /** 프로젝트 상세 주소 — 이름이 있으면 /<이름>, 아직 없는 옛 프로젝트는 /projects/<id>(늘 열린다) */
 export function projectPath(project: { id: string; slug: string | null }): string {
   return project.slug ? `/${project.slug}` : `/projects/${project.id}`
