@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isImageOk, resolveFavicon } from '@/lib/favicon'
 import { syncFavicon } from '@/lib/favicon-sync'
 import { FAVICON_SYNC_SIG_HEADER, isJobId, verifyFaviconSync } from '@/lib/favicon-sync-job'
+import { isRehostedIcon, rehostBlockedIcon } from '@/lib/favicon-rehost'
 import { iconFitStale } from '@/lib/icon-fit-fetch'
 import { computeIconFitInWorker } from '@/lib/icon-fit-worker'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, kind: 'fit-only', fit: true })
   }
 
-  const outcome = await syncFavicon(row, { resolve: resolveFavicon, check: isImageOk })
+  const outcome = await syncFavicon(row, { resolve: resolveFavicon, check: isImageOk, rehost: (siteUrl) => rehostBlockedIcon(siteUrl), isRehosted: isRehostedIcon })
   // 아이콘 맞춤값(바탕색·꽉 채우기, src/lib/icon-fit.ts)도 지금 아이콘 것이 아니면 같이 맞춘다 — 도메인 바꾸기 등으로 주소만 바뀐 것도 여기서 따라잡는다
   const iconUrl = outcome.kind === 'updated' ? outcome.patch.icon_url : row.icon_url
   const fit = iconUrl && iconFitStale(iconUrl, row.icon_fit) ? await computeIconFitInWorker(iconUrl) : null

@@ -50,3 +50,22 @@ test('아이콘이 없었거나 원래 공개 서비스였으면 공개 서비�
   assert.equal((await syncFavicon({ ...row, icon_url: null }, deps(GOOGLE))).kind, 'updated')
   assert.equal((await syncFavicon({ ...row, icon_url: DDG }, deps(GOOGLE))).kind, 'updated')
 })
+
+const HOSTED = 'https://res.cloudinary.com/x/image/upload/v1/dshs/abc.png'
+
+test('사이트가 아이콘 사용을 막아 공개 서비스로 떨어지면 막힌 아이콘을 다시 올려 쓴다', async () => {
+  const d: FaviconSyncDeps = { ...deps(DDG), rehost: async () => HOSTED, isRehosted: () => false }
+  assert.deepEqual(await syncFavicon(row, d), { kind: 'updated', patch: { icon_url: HOSTED } })
+})
+
+test('이미 다시 올려 둔 것이 열리면 매일 밤 또 올리지 않는다', async () => {
+  let calls = 0
+  const d: FaviconSyncDeps = { ...deps(DDG), rehost: async () => { calls++; return HOSTED }, isRehosted: (u) => u === HOSTED }
+  assert.deepEqual(await syncFavicon({ ...row, icon_url: HOSTED }, d), { kind: 'unchanged' })
+  assert.equal(calls, 0)
+})
+
+test('다시 올릴 막힌 아이콘이 없으면 예전 규칙(공개 서비스 주소) 그대로', async () => {
+  const d: FaviconSyncDeps = { ...deps(DDG, false), rehost: async () => null, isRehosted: () => false }
+  assert.deepEqual(await syncFavicon(row, d), { kind: 'updated', patch: { icon_url: DDG } })
+})

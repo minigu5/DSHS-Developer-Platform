@@ -17,24 +17,53 @@ export function embeddableFromDshs(corp: string | null, iconUrl: string): boolea
   return /(^|\.)dshs\.dev$/.test(new URL(iconUrl).hostname);
 }
 
-export async function isImageOk(u: string): Promise<boolean> {
+export type ImageProbe = 'ok' | 'blocked' | 'bad'
+
+/** 'blocked' = 서버에선 이미지로 열리지만 사이트가 다른 곳에서 쓰는 걸 막아 dshs.dev 화면엔 안 뜬다(CORP) */
+export async function probeImage(u: string): Promise<ImageProbe> {
   try {
     const got = await fetchPublic(u, {
       method: 'GET',
       headers: { 'User-Agent': UA, Accept: 'image/*,*/*;q=0.5' },
       signal: AbortSignal.timeout(3500),
     });
-    if (!got) return false;
+    if (!got) return 'bad';
     const res = got.res;
-    if (!res.ok) return false;
-    if (!embeddableFromDshs(res.headers.get('cross-origin-resource-policy'), got.url.href)) return false;
+    if (!res.ok) return 'bad';
     const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (!ct) return true;
-    if (ct.startsWith('image/')) return true;
-    if (ct.startsWith('application/octet-stream')) return true;
-    return false;
+    const isImage = !ct || ct.startsWith('image/') || ct.startsWith('application/octet-stream');
+    if (!isImage) return 'bad';
+    if (!embeddableFromDshs(res.headers.get('cross-origin-resource-policy'), got.url.href)) return 'blocked';
+    return 'ok';
   } catch {
-    return false;
+    return 'bad';
+  }
+}
+
+export async function isImageOk(u: string): Promise<boolean> {
+  return (await probeImage(u)) === 'ok';
+}
+
+const REHOST_MAX_BYTES = 1024 * 1024;
+const REHOST_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/x-icon', 'image/vnd.microsoft.icon'];
+
+/** 막힌 아이콘을 우리 쪽에 다시 올리려고 받는다. SVG는 스크립트가 들 수 있어 받지 않는다(PNG 등 그림 형식만, 1MB까지) */
+export async function fetchIconBytes(u: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  try {
+    const got = await fetchPublic(u, {
+      method: 'GET',
+      headers: { 'User-Agent': UA, Accept: 'image/*' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!got || !got.res.ok) return null;
+    const type = (got.res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!REHOST_TYPES.includes(type)) return null;
+    const len = Number(got.res.headers.get('content-length') || 0);
+    if (len > REHOST_MAX_BYTES) return null;
+    const bytes = new Uint8Array(await got.res.arrayBuffer());
+    return bytes.length > 0 && bytes.length <= REHOST_MAX_BYTES ? { bytes, type } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -105,8 +134,13 @@ export function isFallbackFaviconService(u: string): boolean {
 }
 
 export async function resolveFavicon(rawUrl: string): Promise<string | null> {
+  return (await resolveFaviconDetailed(rawUrl)).url;
+}
+
+/** url = dshs.dev 화면에 바로 쓸 수 있는 아이콘, blocked = 사이트에 아이콘은 있지만 다른 곳 사용을 막은 것(다시 올려 쓸 후보) */
+export async function resolveFaviconDetailed(rawUrl: string): Promise<{ url: string | null; blocked: string | null }> {
   const safeInput = await assertSafePublicUrl(rawUrl);
-  if (!safeInput.ok) return null;
+  if (!safeInput.ok) return { url: null, blocked: null };
   const pageUrl = safeInput.url;
 
   const candidates: string[] = [];
@@ -122,7 +156,7 @@ export async function resolveFavicon(rawUrl: string): Promise<string | null> {
       },
       signal: AbortSignal.timeout(6000),
     });
-    if (!got) return null;
+    if (!got) return { url: null, blocked: null };
     const res = got.res;
     const finalUrlStr = got.url.href;
 
@@ -165,9 +199,15 @@ export async function resolveFavicon(rawUrl: string): Promise<string | null> {
     `https://icons.duckduckgo.com/ip3/${encodeURIComponent(pageUrl.hostname)}.ico`,
   ];
 
-  for (const c of [...[...new Set(candidates)].slice(0, 6), ...services]) {
-    if (await isImageOk(c)) return c;
+  let blocked: string | null = null;
+  for (const c of [...new Set(candidates)].slice(0, 6)) {
+    const probe = await probeImage(c);
+    if (probe === 'ok') return { url: c, blocked: null };
+    if (probe === 'blocked' && !blocked) blocked = c;
+  }
+  for (const c of services) {
+    if (await isImageOk(c)) return { url: c, blocked };
   }
 
-  return null;
+  return { url: null, blocked };
 }
