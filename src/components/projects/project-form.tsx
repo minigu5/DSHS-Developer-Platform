@@ -660,40 +660,23 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
       scrollToField(anchor);
     };
 
-    if (!url && !urlOptional) {
-      fail("웹사이트 또는 다운로드 링크를 입력해주세요.", "url_section");
-      return;
-    }
-
-    if (types.length === 0) {
-      fail("프로그램 종류를 하나 이상 선택해주세요.", "type_section");
-      return;
-    }
-
-    if (types.includes('app') && selectedPlatforms.length === 0) {
-      fail("지원 플랫폼을 최소 하나 이상 선택해주세요.", "platforms_section");
-      return;
-    }
-
-    if (sourceType === 'open' && !repoUrl) {
-      fail("오픈소스인 경우 GitHub Repository URL이 필수입니다.", "repo_url_section");
-      return;
-    }
-
-    if (repoNotGithub) {
-      setRepoChecked(true);
-      fail("저장소 링크는 GitHub 저장소 주소(https://github.com/username/repo)만 받아요. 코드가 GitHub에 없으면 소스코드를 '비공개'로 골라 주세요.", "repo_url_section");
-      return;
-    }
-
-    if (sourceType === 'open' && (await checkRepoAccess(repoUrl)) === 'missing') {
-      setRepoChecked(true);
-      fail("저장소가 비공개이거나 없어요(GitHub에서 404). 저장소를 공개로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 '비공개'로 골라 주세요.", "repo_url_section");
-      return;
-    }
-
     if (!title) {
       fail("프로젝트 이름을 입력해주세요.", "title_section");
+      return;
+    }
+
+    if (!shortDesc) {
+      fail("간단 설명을 입력해주세요.", "short_description_section");
+      return;
+    }
+
+    if (shortDesc.length > 100) {
+      fail("간단 설명은 100자 이내여야 합니다.", "short_description_section");
+      return;
+    }
+
+    if (!url && !urlOptional) {
+      fail("웹사이트 또는 다운로드 링크를 입력해주세요.", "url_section");
       return;
     }
 
@@ -717,23 +700,40 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
       return;
     }
 
-    if (!shortDesc) {
-      fail("간단 설명을 입력해주세요.", "short_description_section");
+    if (types.length === 0) {
+      fail("프로그램 종류를 하나 이상 선택해주세요.", "type_section");
       return;
     }
 
-    if (shortDesc.length > 100) {
-      fail("간단 설명은 100자 이내여야 합니다.", "short_description_section");
-      return;
-    }
-
-    if (!description) {
-      fail("상세 설명을 입력해주세요.", "description_section");
+    if (types.includes('app') && selectedPlatforms.length === 0) {
+      fail("지원 플랫폼을 최소 하나 이상 선택해주세요.", "platforms_section");
       return;
     }
 
     if (authorRole === 'team' && !teamName) {
       fail("팀 이름을 입력해주세요.", "team_name_section");
+      return;
+    }
+
+    if (sourceType === 'open' && !repoUrl) {
+      fail("오픈소스인 경우 GitHub Repository URL이 필수입니다.", "repo_url_section");
+      return;
+    }
+
+    if (repoNotGithub) {
+      setRepoChecked(true);
+      fail("저장소 링크는 GitHub 저장소 주소(https://github.com/username/repo)만 받아요. 코드가 GitHub에 없으면 소스코드를 '비공개'로 골라 주세요.", "repo_url_section");
+      return;
+    }
+
+    if (sourceType === 'open' && (await checkRepoAccess(repoUrl)) === 'missing') {
+      setRepoChecked(true);
+      fail("저장소가 비공개이거나 없어요(GitHub에서 404). 저장소를 공개로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 '비공개'로 골라 주세요.", "repo_url_section");
+      return;
+    }
+
+    if (!description) {
+      fail("상세 설명을 입력해주세요.", "description_section");
       return;
     }
 
@@ -862,29 +862,29 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
     }
   };
 
-  // 목차 레일·필수 항목 집계 — 필수: 링크, 종류, (앱일 때만) 플랫폼, 이름, 주소, 아이콘, 간단 설명, 상세 설명 — handleSubmit 검사와 같게
+  // 목차 레일·필수 항목 집계 — 필수: 이름, 간단 설명, 링크, 주소, 아이콘, 종류, (앱일 때만) 플랫폼, 상세 설명 — handleSubmit 검사와 같게
   const urlReady = Boolean(url.trim()) || urlOptional;
   const iconReady = iconType === "auto" ? urlReady : Boolean(iconUrl.trim());
   const platformsRequired = types.includes("app");
   const platformsReady = !platformsRequired || selectedPlatforms.length > 0;
   const slugReady = slug ? !slugError && !slugTaken : !slugRequired;
   const requiredFlags = [
-    urlReady,
-    types.length > 0,
-    ...(platformsRequired ? [platformsReady] : []),
     Boolean(title.trim()),
+    Boolean(shortDesc.trim()),
+    urlReady,
     ...(slugRequired ? [Boolean(slug) && slugReady] : []),
     iconReady,
-    Boolean(shortDesc.trim()),
+    types.length > 0,
+    ...(platformsRequired ? [platformsReady] : []),
     Boolean(description.trim()),
   ];
   const requiredDone = requiredFlags.filter(Boolean).length;
   const railSections: FormRailSection[] = [
-    { id: "section-link", title: "링크·종류", done: urlReady && types.length > 0 && platformsReady },
-    { id: "section-source", title: "소스코드·라이선스", done: sourceType === "closed" || (Boolean(repoUrl.trim()) && !repoNotGithub && !repoMissing) },
-    { id: "section-basic", title: "이름·소개", done: Boolean(title.trim()) && slugReady && iconReady && Boolean(shortDesc.trim()) },
-    { id: "section-description", title: "상세 설명", done: Boolean(description.trim()) },
+    { id: "section-basic", title: "기본 정보", done: Boolean(title.trim()) && Boolean(shortDesc.trim()) && urlReady && slugReady && iconReady },
+    { id: "section-category", title: "분류", done: types.length > 0 && platformsReady },
     { id: "section-visibility", title: "만든 사람·공개 범위", done: authorRole !== "team" || Boolean(teamName.trim()) },
+    { id: "section-source", title: "소스코드·라이선스", done: sourceType === "closed" || (Boolean(repoUrl.trim()) && !repoNotGithub && !repoMissing) },
+    { id: "section-description", title: "상세 설명", done: Boolean(description.trim()) },
     // 포스터는 프로젝트가 있어야 만들 수 있어서 수정 화면에만 있다
     ...(isEdit && initialData?.id ? [{ id: "section-poster", title: "홍보 포스터", done: Boolean(initialData.poster_image_url) }] : []),
   ];
@@ -911,10 +911,32 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           </div>
         )}
 
-        {/* 순서 = 만드는 사람이 따라가는 순서: 링크 → 소스코드 → 이름·소개 → 상세 설명 → 만든 사람·공개 범위.
-            링크가 있어야 아이콘이, 저장소가 있어야 라이선스·README 가 채워진다(2026-12-11) */}
-        {/* 1. 링크·종류 */}
-        <FormSection id="section-link" title="링크·종류">
+        {/* 순서 = 쓰는 사람의 흐름: 가벼운 것(이름·한 줄 설명·링크) → 눌러서 고르는 것(종류·만든 사람·공개) → 저장소 → 긴 상세 설명(2026-12-12 사용자 요청).
+            링크가 있어야 아이콘 미리보기·주소 예시가 나오고, 저장소가 있어야 README·라이선스를 가져온다 */}
+        {/* 1. 기본 정보 */}
+        <FormSection id="section-basic" title="기본 정보">
+          <div className="grid gap-1.5" id="title_section">
+            <Label htmlFor="title" className={labelClass}>프로젝트 이름{req}</Label>
+            <Input id="title" value={title} onChange={e => setTitle(e.target.value)} placeholder="예: 급식알리미" className="h-11 rounded-xl" />
+          </div>
+
+          <div className="grid gap-1.5" id="short_description_section">
+            <div className="flex items-end justify-between">
+              <Label htmlFor="short_description" className={labelClass}>간단 설명{req}</Label>
+              <span className={cn("text-xs tabular-nums", shortDesc.length > 100 ? "font-medium text-rose-600" : "text-zinc-500")}>
+                {shortDesc.length} / 100
+              </span>
+            </div>
+            <Textarea
+              id="short_description"
+              value={shortDesc}
+              onChange={e => setShortDesc(e.target.value)}
+              placeholder="탐색 카드에 보일 한 줄 설명"
+              className={cn("min-h-[72px] resize-none rounded-xl", shortDesc.length > 100 && "border-rose-500 focus-visible:ring-rose-500")}
+            />
+            <p className={hintClass}>탐색 카드에 2줄까지 보여요. 60자 안쪽이 좋아요.</p>
+          </div>
+
           <div className="grid gap-1.5" id="url_section">
             <Label htmlFor="url" className={labelClass}>웹사이트 또는 다운로드 링크{!urlOptional && req}</Label>
             <div className="relative">
@@ -965,6 +987,62 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
             )}
           </div>
 
+          <div className="grid gap-2" id="icon_section">
+            <Label className={labelClass}>아이콘{req}</Label>
+            <div className="flex items-start gap-4">
+              <ProjectIcon
+                src={iconType === "auto" ? (url.trim() ? autoIconPreview : null) : iconUrl || null}
+                fit={initialData?.icon_fit}
+                title={title || "?"}
+                className="h-[72px] w-[72px] shrink-0 rounded-[22%] ring-[3px] ring-white shadow-[0_8px_20px_-8px_rgba(0,0,0,0.25)] dark:ring-zinc-950"
+                decorative
+              />
+              <div className="grid min-w-0 flex-1 gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <ToggleChip pressed={iconType === "auto"} onToggle={() => handleIconTypeChange("auto")} label="URL에서 자동 추출" icon={Globe} />
+                  <ToggleChip pressed={iconType === "link"} onToggle={() => handleIconTypeChange("link")} label="직접 올리기" icon={ImageIcon} />
+                </div>
+                <p className={hintClass}>위에 적은 링크의 파비콘을 가져와요. 마음에 안 들면 직접 올려요.</p>
+              </div>
+            </div>
+            {iconType === "link" && (
+              <div className="animate-in fade-in slide-in-from-top-2">
+                <ImageUploadInput value={iconUrl} onChange={handleIconChange} shape="square" previewSize="md" />
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-1.5" id="slug_section">
+            <Label htmlFor="slug" className={labelClass}>프로젝트 주소{slugRequired && req}</Label>
+            <div className="flex h-11 items-center rounded-xl border border-input pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+              <span className="shrink-0 font-mono text-sm text-zinc-500 dark:text-zinc-400" aria-hidden>dshs.dev/</span>
+              <input
+                id="slug"
+                value={slug}
+                onChange={e => { setSlugTouched(true); setTypedSlug(normalizeSlug(e.target.value)); }}
+                maxLength={SLUG_MAX}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="my-project"
+                aria-invalid={Boolean(slugError) || slugTaken}
+                aria-describedby="slug_status"
+                className="h-full min-w-0 flex-1 bg-transparent pr-3 font-mono text-sm outline-none placeholder:text-zinc-400"
+              />
+            </div>
+            <p
+              id="slug_status"
+              aria-live="polite"
+              className={cn("text-xs break-keep", slugError || slugTaken ? "font-medium text-rose-600 dark:text-rose-400" : slugFree ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400")}
+            >
+              {slugError ?? (slugTaken ? "이미 쓰는 주소예요." : slugFree ? "쓸 수 있는 주소예요." : slugNeedsCheck ? "확인하고 있어요…" : "영문 소문자·숫자·'-'로 적어요. 이 주소로 프로젝트 페이지가 열려요.")}
+              {savedSlug && slug !== savedSlug && ` 바꾸면 dshs.dev/${savedSlug} 는 더 열리지 않아요.`}
+            </p>
+          </div>
+        </FormSection>
+
+        {/* 2. 분류 */}
+        <FormSection id="section-category" title="분류">
           <div className="grid gap-2.5" id="type_section">
             <Label className={labelClass}>
               프로그램 종류{req} <span className="font-medium text-zinc-500 dark:text-zinc-400">(여러 개)</span>
@@ -1001,189 +1079,6 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
               <p className={hintClass}>웹사이트는 모든 플랫폼의 브라우저에서 열 수 있어서 전체 플랫폼이 자동으로 선택돼요.</p>
             )}
           </div>
-        </FormSection>
-
-        {/* 2. 소스코드·라이선스 */}
-        <FormSection id="section-source" title="소스코드·라이선스">
-          <div className="grid gap-2.5">
-            <Label className={labelClass}>소스코드 공개</Label>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {SOURCE_TYPES.map(stype => (
-                <ChoiceRow
-                  key={stype.value}
-                  icon={stype.value === "open" ? Code2 : Lock}
-                  label={stype.value === "open" ? "오픈소스" : "비공개"}
-                  description={stype.value === "open" ? "저장소 링크를 함께 올려요" : "코드는 공개하지 않아요"}
-                  selected={sourceType === stype.value}
-                  onSelect={() => handleSourceTypeChange(stype.value as SourceType)}
-                />
-              ))}
-            </div>
-          </div>
-
-          {sourceType === "open" && (
-            <div className="grid gap-1.5 animate-in fade-in slide-in-from-top-2" id="repo_url_section">
-              <Label htmlFor="repo_url" className={labelClass}>저장소 링크{req}</Label>
-              <div className="relative">
-                <Code2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden />
-                <Input id="repo_url" value={repoUrl} onChange={e => setRepoUrl(e.target.value)} onBlur={() => { setRepoChecked(true); void fillLicenseFromRepo(repoUrl); void checkRepoAccess(repoUrl); offerGithubFor(repoUrl); }} placeholder="https://github.com/username/repo" aria-invalid={repoChecked && (repoNotGithub || repoMissing)} aria-describedby={repoChecked && (repoNotGithub || repoMissing) ? "repo_url_error" : undefined} className="h-11 rounded-xl pl-9" />
-              </div>
-              {repoChecked && repoNotGithub && (
-                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
-                  GitHub 저장소 주소만 적을 수 있어요(예: https://github.com/username/repo). 사이트 주소는 위 &quot;방문 주소&quot;에, 코드가 GitHub에 없으면 소스코드를 &quot;비공개&quot;로 골라 주세요.
-                </p>
-              )}
-              {repoChecked && repoMissing && (
-                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
-                  저장소가 비공개이거나 없어서 다른 사람에겐 404로 보여요. GitHub에서 저장소를 공개(Public)로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 &quot;비공개&quot;로 골라 주세요.
-                </p>
-              )}
-              {showGithubOffer && (
-                <div className="mt-1 flex flex-col gap-3 rounded-xl border border-zinc-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
-                  <div className="grid gap-0.5">
-                    <p className="text-sm font-medium text-zinc-900 dark:text-white">프로필에도 GitHub를 추가할까요?</p>
-                    <p className={hintClass}>github.com/{githubOfferOwner} · 내 프로필 연락처에 바로 들어가요</p>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setGithubOffer("dismissed")}
-                      disabled={githubOffer === "saving"}
-                      className={buttonVariants({ variant: "ghost", className: "h-9 rounded-full px-4" })}
-                    >
-                      괜찮아요
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void addGithub()}
-                      disabled={githubOffer === "saving"}
-                      className={buttonVariants({ className: "h-9 rounded-full px-4" })}
-                    >
-                      {githubOffer === "saving" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
-                      추가하기
-                    </button>
-                  </div>
-                </div>
-              )}
-              {githubOfferError && showGithubOffer && (
-                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{githubOfferError}</p>
-              )}
-              {githubOffer === "done" && (
-                <p className={hintClass} aria-live="polite">프로필에 GitHub를 추가했어요 · github.com/{githubOfferOwner}</p>
-              )}
-            </div>
-          )}
-
-          <div className="grid gap-2.5">
-            <Label className={cn(labelClass, sourceType === "closed" && "opacity-40")}>허용하는 것</Label>
-            <div className="flex flex-wrap gap-2">
-              {LICENSE_FEATURES.map(lf => (
-                <ToggleChip
-                  key={lf.value}
-                  pressed={licenseFeatures.includes(lf.value)}
-                  onToggle={() => handleLicenseFeatureChange(lf.value, !licenseFeatures.includes(lf.value))}
-                  label={lf.label}
-                  disabled={sourceType === "closed"}
-                />
-              ))}
-              <ToggleChip pressed={hasCustomLicense} onToggle={() => { licenseOriginRef.current = "user"; setHasCustomLicense(!hasCustomLicense); }} label="기타 (직접 입력)" disabled={sourceType === "closed"} />
-            </div>
-            <p className={hintClass}>
-              {sourceType === "closed"
-                ? "소스코드를 비공개로 두면 라이선스 항목을 고를 수 없어요."
-                : "체크하지 않은 항목은 상세 페이지에 \"제한\"으로 표시돼요."}
-            </p>
-            {licenseLoading ? (
-              <p className={hintClass} aria-live="polite">GitHub에서 라이선스를 확인하고 있어요…</p>
-            ) : licenseError ? (
-              <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{licenseError}</p>
-            ) : licenseNote ? (
-              <p className={hintClass} aria-live="polite">{licenseNote}</p>
-            ) : null}
-            {hasCustomLicense && (
-              <div className="animate-in fade-in slide-in-from-top-2">
-                <Input value={licenseCustom} onChange={e => setLicenseCustom(e.target.value)} placeholder="기타 라이선스 조건" className="h-11 rounded-xl" />
-              </div>
-            )}
-          </div>
-        </FormSection>
-
-        {/* 3. 이름·소개 */}
-        <FormSection id="section-basic" title="이름·소개">
-          <div className="grid gap-1.5" id="title_section">
-            <Label htmlFor="title" className={labelClass}>프로젝트 이름{req}</Label>
-            <Input id="title" value={title} onChange={e => setTitle(e.target.value)} placeholder="예: 급식알리미" className="h-11 rounded-xl" />
-          </div>
-
-          <div className="grid gap-1.5" id="slug_section">
-            <Label htmlFor="slug" className={labelClass}>프로젝트 주소{slugRequired && req}</Label>
-            <div className="flex h-11 items-center rounded-xl border border-input pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-              <span className="shrink-0 font-mono text-sm text-zinc-500 dark:text-zinc-400" aria-hidden>dshs.dev/</span>
-              <input
-                id="slug"
-                value={slug}
-                onChange={e => { setSlugTouched(true); setTypedSlug(normalizeSlug(e.target.value)); }}
-                maxLength={SLUG_MAX}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="my-project"
-                aria-invalid={Boolean(slugError) || slugTaken}
-                aria-describedby="slug_status"
-                className="h-full min-w-0 flex-1 bg-transparent pr-3 font-mono text-sm outline-none placeholder:text-zinc-400"
-              />
-            </div>
-            <p
-              id="slug_status"
-              aria-live="polite"
-              className={cn("text-xs break-keep", slugError || slugTaken ? "font-medium text-rose-600 dark:text-rose-400" : slugFree ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400")}
-            >
-              {slugError ?? (slugTaken ? "이미 쓰는 주소예요." : slugFree ? "쓸 수 있는 주소예요." : slugNeedsCheck ? "확인하고 있어요…" : "영문 소문자·숫자·'-'로 적어요. 이 주소로 프로젝트 페이지가 열려요.")}
-              {savedSlug && slug !== savedSlug && ` 바꾸면 dshs.dev/${savedSlug} 는 더 열리지 않아요.`}
-            </p>
-          </div>
-
-          <div className="grid gap-2" id="icon_section">
-            <Label className={labelClass}>아이콘{req}</Label>
-            <div className="flex items-start gap-4">
-              <ProjectIcon
-                src={iconType === "auto" ? (url.trim() ? autoIconPreview : null) : iconUrl || null}
-                fit={initialData?.icon_fit}
-                title={title || "?"}
-                className="h-[72px] w-[72px] shrink-0 rounded-[22%] ring-[3px] ring-white shadow-[0_8px_20px_-8px_rgba(0,0,0,0.25)] dark:ring-zinc-950"
-                decorative
-              />
-              <div className="grid min-w-0 flex-1 gap-2">
-                <div className="flex flex-wrap gap-2">
-                  <ToggleChip pressed={iconType === "auto"} onToggle={() => handleIconTypeChange("auto")} label="URL에서 자동 추출" icon={Globe} />
-                  <ToggleChip pressed={iconType === "link"} onToggle={() => handleIconTypeChange("link")} label="직접 올리기" icon={ImageIcon} />
-                </div>
-                <p className={hintClass}>맨 위에 적은 링크의 파비콘을 가져와요. 마음에 안 들면 직접 올려요.</p>
-              </div>
-            </div>
-            {iconType === "link" && (
-              <div className="animate-in fade-in slide-in-from-top-2">
-                <ImageUploadInput value={iconUrl} onChange={handleIconChange} shape="square" previewSize="md" />
-              </div>
-            )}
-          </div>
-
-          <div className="grid gap-1.5" id="short_description_section">
-            <div className="flex items-end justify-between">
-              <Label htmlFor="short_description" className={labelClass}>간단 설명{req}</Label>
-              <span className={cn("text-xs tabular-nums", shortDesc.length > 100 ? "font-medium text-rose-600" : "text-zinc-500")}>
-                {shortDesc.length} / 100
-              </span>
-            </div>
-            <Textarea
-              id="short_description"
-              value={shortDesc}
-              onChange={e => setShortDesc(e.target.value)}
-              placeholder="탐색 카드에 보일 한 줄 설명"
-              className={cn("min-h-[72px] resize-none rounded-xl", shortDesc.length > 100 && "border-rose-500 focus-visible:ring-rose-500")}
-            />
-            <p className={hintClass}>탐색 카드에 2줄까지 보여요. 60자 안쪽이 좋아요.</p>
-          </div>
 
           <div className="grid gap-2.5">
             <Label className={labelClass}>
@@ -1208,143 +1103,7 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           </div>
         </FormSection>
 
-        {/* 4. 상세 설명 */}
-        <FormSection id="section-description" title="상세 설명" hint="마크다운">
-          <div className="grid gap-2.5" id="description_section">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <EditorTabs value={descTab} onChange={setDescTab} />
-              {descLocked ? (
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  {lockedEditTried && (
-                    <span role="status" className="text-xs font-semibold text-rose-600 break-keep dark:text-rose-400">
-                      고치려면 먼저 동기화를 끄세요
-                    </span>
-                  )}
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-300">
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-                    README와 동기화 중
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => { setReadmeSync(false); setLockedEditTried(false); }}
-                    className={cn(
-                      buttonVariants({ variant: lockedEditTried ? "outline" : "ghost" }),
-                      "h-7 rounded-full px-3 text-xs",
-                      lockedEditTried && "border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40",
-                    )}
-                  >
-                    끄기
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={openReadmeDialog}
-                  className={cn(buttonVariants({ variant: "outline" }), "h-7 rounded-full px-3 text-xs")}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" aria-hidden />
-                  GitHub README 가져오기
-                </button>
-              )}
-            </div>
-            {descTab === "write" && (
-              <textarea
-                ref={descTextareaRef}
-                value={description}
-                onChange={e => setDescription(e.target.value)}
-                onKeyDown={handleDescKeyDown}
-                readOnly={descLocked}
-                {...lockedEditProps}
-                spellCheck={false}
-                placeholder={"# 프로젝트 이름\n\n프로젝트의 자세한 기능, 개발 배경, 사용 기술 등을 자유롭게 적어 주세요.\n\n## 주요 기능\n- 기능 1\n- 기능 2"}
-                className={cn(descTextareaClass, descLocked && descLockedClass)}
-              />
-            )}
-            {descTab === "preview" && (
-              <div className={descPreviewClass}>
-                {description.trim() ? <Markdown>{description}</Markdown> : <p className="text-sm text-zinc-500">작성한 내용이 여기에 미리보기로 표시돼요.</p>}
-              </div>
-            )}
-            {descTab === "split" && (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <textarea
-                  ref={descTextareaRef}
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  onKeyDown={handleDescKeyDown}
-                  readOnly={descLocked}
-                  {...lockedEditProps}
-                  spellCheck={false}
-                  placeholder={"# 프로젝트 이름\n\n마크다운으로 자유롭게 작성하세요."}
-                  className={cn(descTextareaClass, descLocked && descLockedClass)}
-                />
-                <div className={descPreviewClass}>
-                  {description.trim() ? <Markdown>{description}</Markdown> : <p className="text-sm text-zinc-500">작성한 내용이 여기에 미리보기로 표시돼요.</p>}
-                </div>
-              </div>
-            )}
-            {oldAddress && oldFix && oldFix.count > 0 && !oldAddressDismissed && (
-              <div className="rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 dark:border-teal-900 dark:bg-teal-950/40">
-                <p className="text-sm font-semibold text-teal-900 break-keep dark:text-teal-200">
-                  설명에 옛 주소가 남아 있어요. <span className="font-mono">{oldAddress.name}.dshs.dev</span>로 바꿀까요?
-                </p>
-                <ul className="mt-2 space-y-2">
-                  {oldFix.lines.slice(0, 3).map((line, i) => (
-                    <li key={i} className="rounded-xl bg-white px-3 py-2 text-xs dark:bg-zinc-900">
-                      <p className="line-clamp-2 break-all text-zinc-500 dark:text-zinc-400">
-                        <span className="sr-only">지금: </span>
-                        <del>{line.before}</del>
-                      </p>
-                      <p className="mt-1 line-clamp-2 break-all font-medium text-zinc-900 dark:text-white">
-                        <span className="sr-only">바꾸면: </span>
-                        {line.after}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-                {oldFix.lines.length > 3 && (
-                  <p className="mt-2 text-xs text-teal-900 dark:text-teal-200">외 {oldFix.lines.length - 3}줄도 같이 바뀌어요.</p>
-                )}
-                {descLocked && (
-                  <p className="mt-2 text-xs text-teal-900 break-keep dark:text-teal-200">
-                    README와 동기화 중이라 GitHub README도 고쳐야 해요. 안 고치면 README가 바뀔 때 옛 주소로 돌아가요.
-                  </p>
-                )}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDescription(oldFix.text);
-                      setOldAddressReplaced(true);
-                    }}
-                    className={cn("inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold transition-colors", SECTION_COLORS.domains.button)}
-                  >
-                    새 주소로 바꾸기
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOldAddressDismissed(true)}
-                    className={cn(buttonVariants({ variant: "ghost" }), "h-9 rounded-full px-4 text-sm")}
-                  >
-                    괜찮아요
-                  </button>
-                </div>
-              </div>
-            )}
-            {oldAddress && oldAddressReplaced && oldFix?.count === 0 && (
-              <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
-                설명의 주소를 <span className="font-mono">{oldAddress.name}.dshs.dev</span>로 바꿨어요. 저장하면 반영돼요.
-              </p>
-            )}
-            {descLocked ? (
-              <p className={hintClass}>매일 밤 GitHub README로 다시 채워져서 여기서는 고칠 수 없어요. 고치려면 동기화를 끄세요.</p>
-            ) : descTab !== "preview" && (
-              <p className={cn(hintClass, "hidden sm:block")}>Tab으로 두 칸 들여쓰기, Shift+Tab으로 해제</p>
-            )}
-          </div>
-        </FormSection>
-
-        {/* 5. 만든 사람·공개 범위 */}
+        {/* 3. 만든 사람·공개 범위 */}
         <FormSection id="section-visibility" title="만든 사람·공개 범위">
           <div className="grid gap-2.5">
             <Label className={labelClass}>만든 사람</Label>
@@ -1501,6 +1260,245 @@ export function ProjectForm({ initialData, isEdit = false, canDelete = true, sub
           )}
         </FormSection>
 
+        {/* 4. 소스코드·라이선스 */}
+        <FormSection id="section-source" title="소스코드·라이선스">
+          <div className="grid gap-2.5">
+            <Label className={labelClass}>소스코드 공개</Label>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {SOURCE_TYPES.map(stype => (
+                <ChoiceRow
+                  key={stype.value}
+                  icon={stype.value === "open" ? Code2 : Lock}
+                  label={stype.value === "open" ? "오픈소스" : "비공개"}
+                  description={stype.value === "open" ? "저장소 링크를 함께 올려요" : "코드는 공개하지 않아요"}
+                  selected={sourceType === stype.value}
+                  onSelect={() => handleSourceTypeChange(stype.value as SourceType)}
+                />
+              ))}
+            </div>
+          </div>
+
+          {sourceType === "open" && (
+            <div className="grid gap-1.5 animate-in fade-in slide-in-from-top-2" id="repo_url_section">
+              <Label htmlFor="repo_url" className={labelClass}>저장소 링크{req}</Label>
+              <div className="relative">
+                <Code2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden />
+                <Input id="repo_url" value={repoUrl} onChange={e => setRepoUrl(e.target.value)} onBlur={() => { setRepoChecked(true); void fillLicenseFromRepo(repoUrl); void checkRepoAccess(repoUrl); offerGithubFor(repoUrl); }} placeholder="https://github.com/username/repo" aria-invalid={repoChecked && (repoNotGithub || repoMissing)} aria-describedby={repoChecked && (repoNotGithub || repoMissing) ? "repo_url_error" : undefined} className="h-11 rounded-xl pl-9" />
+              </div>
+              {repoChecked && repoNotGithub && (
+                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
+                  GitHub 저장소 주소만 적을 수 있어요(예: https://github.com/username/repo). 사이트 주소는 위 &quot;방문 주소&quot;에, 코드가 GitHub에 없으면 소스코드를 &quot;비공개&quot;로 골라 주세요.
+                </p>
+              )}
+              {repoChecked && repoMissing && (
+                <p id="repo_url_error" className="text-xs font-medium text-rose-600 break-keep dark:text-rose-400">
+                  저장소가 비공개이거나 없어서 다른 사람에겐 404로 보여요. GitHub에서 저장소를 공개(Public)로 바꾸거나, 코드를 공개하지 않을 거면 소스코드를 &quot;비공개&quot;로 골라 주세요.
+                </p>
+              )}
+              {showGithubOffer && (
+                <div className="mt-1 flex flex-col gap-3 rounded-xl border border-zinc-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
+                  <div className="grid gap-0.5">
+                    <p className="text-sm font-medium text-zinc-900 dark:text-white">프로필에도 GitHub를 추가할까요?</p>
+                    <p className={hintClass}>github.com/{githubOfferOwner} · 내 프로필 연락처에 바로 들어가요</p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGithubOffer("dismissed")}
+                      disabled={githubOffer === "saving"}
+                      className={buttonVariants({ variant: "ghost", className: "h-9 rounded-full px-4" })}
+                    >
+                      괜찮아요
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void addGithub()}
+                      disabled={githubOffer === "saving"}
+                      className={buttonVariants({ className: "h-9 rounded-full px-4" })}
+                    >
+                      {githubOffer === "saving" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
+                      추가하기
+                    </button>
+                  </div>
+                </div>
+              )}
+              {githubOfferError && showGithubOffer && (
+                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{githubOfferError}</p>
+              )}
+              {githubOffer === "done" && (
+                <p className={hintClass} aria-live="polite">프로필에 GitHub를 추가했어요 · github.com/{githubOfferOwner}</p>
+              )}
+            </div>
+          )}
+
+          <div className="grid gap-2.5">
+            <Label className={cn(labelClass, sourceType === "closed" && "opacity-40")}>허용하는 것</Label>
+            <div className="flex flex-wrap gap-2">
+              {LICENSE_FEATURES.map(lf => (
+                <ToggleChip
+                  key={lf.value}
+                  pressed={licenseFeatures.includes(lf.value)}
+                  onToggle={() => handleLicenseFeatureChange(lf.value, !licenseFeatures.includes(lf.value))}
+                  label={lf.label}
+                  disabled={sourceType === "closed"}
+                />
+              ))}
+              <ToggleChip pressed={hasCustomLicense} onToggle={() => { licenseOriginRef.current = "user"; setHasCustomLicense(!hasCustomLicense); }} label="기타 (직접 입력)" disabled={sourceType === "closed"} />
+            </div>
+            <p className={hintClass}>
+              {sourceType === "closed"
+                ? "소스코드를 비공개로 두면 라이선스 항목을 고를 수 없어요."
+                : "체크하지 않은 항목은 상세 페이지에 \"제한\"으로 표시돼요."}
+            </p>
+            {licenseLoading ? (
+              <p className={hintClass} aria-live="polite">GitHub에서 라이선스를 확인하고 있어요…</p>
+            ) : licenseError ? (
+              <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">{licenseError}</p>
+            ) : licenseNote ? (
+              <p className={hintClass} aria-live="polite">{licenseNote}</p>
+            ) : null}
+            {hasCustomLicense && (
+              <div className="animate-in fade-in slide-in-from-top-2">
+                <Input value={licenseCustom} onChange={e => setLicenseCustom(e.target.value)} placeholder="기타 라이선스 조건" className="h-11 rounded-xl" />
+              </div>
+            )}
+          </div>
+        </FormSection>
+        {/* 5. 상세 설명 */}
+        <FormSection id="section-description" title="상세 설명" hint="마크다운">
+          <div className="grid gap-2.5" id="description_section">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <EditorTabs value={descTab} onChange={setDescTab} />
+              {descLocked ? (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {lockedEditTried && (
+                    <span role="status" className="text-xs font-semibold text-rose-600 break-keep dark:text-rose-400">
+                      고치려면 먼저 동기화를 끄세요
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                    README와 동기화 중
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setReadmeSync(false); setLockedEditTried(false); }}
+                    className={cn(
+                      buttonVariants({ variant: lockedEditTried ? "outline" : "ghost" }),
+                      "h-7 rounded-full px-3 text-xs",
+                      lockedEditTried && "border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40",
+                    )}
+                  >
+                    끄기
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openReadmeDialog}
+                  className={cn(buttonVariants({ variant: "outline" }), "h-7 rounded-full px-3 text-xs")}
+                >
+                  <Download className="mr-1 h-3.5 w-3.5" aria-hidden />
+                  GitHub README 가져오기
+                </button>
+              )}
+            </div>
+            {descTab === "write" && (
+              <textarea
+                ref={descTextareaRef}
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                onKeyDown={handleDescKeyDown}
+                readOnly={descLocked}
+                {...lockedEditProps}
+                spellCheck={false}
+                placeholder={"# 프로젝트 이름\n\n프로젝트의 자세한 기능, 개발 배경, 사용 기술 등을 자유롭게 적어 주세요.\n\n## 주요 기능\n- 기능 1\n- 기능 2"}
+                className={cn(descTextareaClass, descLocked && descLockedClass)}
+              />
+            )}
+            {descTab === "preview" && (
+              <div className={descPreviewClass}>
+                {description.trim() ? <Markdown>{description}</Markdown> : <p className="text-sm text-zinc-500">작성한 내용이 여기에 미리보기로 표시돼요.</p>}
+              </div>
+            )}
+            {descTab === "split" && (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <textarea
+                  ref={descTextareaRef}
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
+                  onKeyDown={handleDescKeyDown}
+                  readOnly={descLocked}
+                  {...lockedEditProps}
+                  spellCheck={false}
+                  placeholder={"# 프로젝트 이름\n\n마크다운으로 자유롭게 작성하세요."}
+                  className={cn(descTextareaClass, descLocked && descLockedClass)}
+                />
+                <div className={descPreviewClass}>
+                  {description.trim() ? <Markdown>{description}</Markdown> : <p className="text-sm text-zinc-500">작성한 내용이 여기에 미리보기로 표시돼요.</p>}
+                </div>
+              </div>
+            )}
+            {oldAddress && oldFix && oldFix.count > 0 && !oldAddressDismissed && (
+              <div className="rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3 dark:border-teal-900 dark:bg-teal-950/40">
+                <p className="text-sm font-semibold text-teal-900 break-keep dark:text-teal-200">
+                  설명에 옛 주소가 남아 있어요. <span className="font-mono">{oldAddress.name}.dshs.dev</span>로 바꿀까요?
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {oldFix.lines.slice(0, 3).map((line, i) => (
+                    <li key={i} className="rounded-xl bg-white px-3 py-2 text-xs dark:bg-zinc-900">
+                      <p className="line-clamp-2 break-all text-zinc-500 dark:text-zinc-400">
+                        <span className="sr-only">지금: </span>
+                        <del>{line.before}</del>
+                      </p>
+                      <p className="mt-1 line-clamp-2 break-all font-medium text-zinc-900 dark:text-white">
+                        <span className="sr-only">바꾸면: </span>
+                        {line.after}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+                {oldFix.lines.length > 3 && (
+                  <p className="mt-2 text-xs text-teal-900 dark:text-teal-200">외 {oldFix.lines.length - 3}줄도 같이 바뀌어요.</p>
+                )}
+                {descLocked && (
+                  <p className="mt-2 text-xs text-teal-900 break-keep dark:text-teal-200">
+                    README와 동기화 중이라 GitHub README도 고쳐야 해요. 안 고치면 README가 바뀔 때 옛 주소로 돌아가요.
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDescription(oldFix.text);
+                      setOldAddressReplaced(true);
+                    }}
+                    className={cn("inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold transition-colors", SECTION_COLORS.domains.button)}
+                  >
+                    새 주소로 바꾸기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOldAddressDismissed(true)}
+                    className={cn(buttonVariants({ variant: "ghost" }), "h-9 rounded-full px-4 text-sm")}
+                  >
+                    괜찮아요
+                  </button>
+                </div>
+              </div>
+            )}
+            {oldAddress && oldAddressReplaced && oldFix?.count === 0 && (
+              <p className="text-xs font-medium text-teal-700 dark:text-teal-400">
+                설명의 주소를 <span className="font-mono">{oldAddress.name}.dshs.dev</span>로 바꿨어요. 저장하면 반영돼요.
+              </p>
+            )}
+            {descLocked ? (
+              <p className={hintClass}>매일 밤 GitHub README로 다시 채워져서 여기서는 고칠 수 없어요. 고치려면 동기화를 끄세요.</p>
+            ) : descTab !== "preview" && (
+              <p className={cn(hintClass, "hidden sm:block")}>Tab으로 두 칸 들여쓰기, Shift+Tab으로 해제</p>
+            )}
+          </div>
+        </FormSection>
         {/* 6. 홍보 포스터(선택) — 수정 화면만: 지금 상태 + 옆 칸(PosterSheet)을 여는 버튼 하나.
             새 등록에선 안 보인다 — 포스터는 저장된 프로젝트가 있어야 올릴 수 있어서(2026-11-07 사용자 요청) */}
         {isEdit && initialData?.id && (
