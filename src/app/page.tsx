@@ -34,7 +34,7 @@ const WEBSITE_JSON_LD = JSON.stringify({
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: SITE_NAME,
-  alternateName: SITE_NAME_KO,
+  alternateName: [SITE_NAME_KO, '대곽', 'DSHS', '대구과학고 개발자 플랫폼'],
   url: `${SITE_URL}/`,
 });
 
@@ -63,7 +63,7 @@ export default function HomePage() {
                 className="rise mt-6 max-w-2xl text-base sm:text-xl text-zinc-600 dark:text-zinc-400 leading-relaxed break-keep"
                 style={riseDelay(90)}
               >
-                친구가 만든 웹사이트와 앱을 써 보고 하트와 댓글을 남겨요. 내가 만든 프로그램도 올려서 피드백을 받아요.
+                대곽(대구과학고, DSHS) 친구가 만든 웹사이트와 앱을 써 보고 하트와 댓글을 남겨요. 내가 만든 프로그램도 올려서 피드백을 받아요.
               </p>
               <div
                 className="rise mt-8 sm:mt-10 flex flex-col sm:flex-row gap-3 w-full max-w-[280px] sm:max-w-none sm:w-auto"
