@@ -23,7 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const error = projects.error ?? ideas.error ?? announcements.error;
   if (error) throw new Error(`sitemap: ${error.message}`);
 
-  const pages = ['/', '/explore', '/guide', '/haejwo', '/announcements', '/privacy'];
+  const pages = ['/', '/explore', '/guide', '/haejwo', '/announcements', '/about', '/privacy'];
   return [
     ...pages.map((path) => ({ url: `${SITE_URL}${path}` })),
     ...(projects.data ?? []).map((p) => ({ url: `${SITE_URL}${projectPath(p)}`, lastModified: p.updated_at })),
