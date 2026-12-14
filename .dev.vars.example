@@ -1,1 +1,3 @@
 NEXTJS_ENV=development
+# 의견 알림(구글 챗 웹훅 주소 — 키·토큰이 들어 있으니 값은 .dev.vars 에만)
+GOOGLE_CHAT_FEEDBACK_WEBHOOK=

@@ -46,6 +46,7 @@
 | `nav.md` | `PageNav`/`MobileNav`·활성 판정·섹션 색 |
 | `posters.md` | 홍보 포스터(그림 올리기·상세에 걸기·띠 받기) — AI 포스터 만들기는 2026-11-20 없앰 |
 | `seo.md` | 검색 노출 — 제목·canonical·sitemap·robots, 학생 프로필은 noindex |
+| `feedback.md` | 의견 보내기(창·`feedback` 표·구글 챗 웹훅 알림·`/admin` 「의견」) |
 
 ---
 
