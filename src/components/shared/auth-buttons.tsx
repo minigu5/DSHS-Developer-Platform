@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/shared/link";
 import { useRouter } from "next/navigation";
-import { LogOut, Moon, ShieldCheck, Sun, User as UserIcon } from "lucide-react";
+import { LogOut, MessageSquare, Moon, ShieldCheck, Sun, User as UserIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import type { User } from "@supabase/supabase-js";
 
@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { fetchIsAdmin } from "@/lib/admin/is-admin-client";
 
@@ -28,6 +29,7 @@ export function AuthButtons() {
   const [profile, setProfile] = useState<{ nickname: string | null; full_name: string | null; avatar_url: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const router = useRouter();
   const supabase = createClient();
 
@@ -87,6 +89,7 @@ export function AuthButtons() {
     const initials = displayName.substring(0, 2).toUpperCase();
 
     return (
+      <>
       <DropdownMenu>
         <DropdownMenuTrigger aria-label={`${displayName} 계정 메뉴`} className="relative h-9 w-9 rounded-full outline-none ring-2 ring-transparent hover:ring-zinc-300 dark:hover:ring-zinc-700 focus-visible:ring-blue-600 transition-[box-shadow] cursor-pointer">
           <Avatar className="h-9 w-9">
@@ -108,6 +111,10 @@ export function AuthButtons() {
             <UserIcon className="mr-2 h-4 w-4" aria-hidden />
             <span>내 페이지</span>
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setFeedbackOpen(true)} className="cursor-pointer">
+            <MessageSquare className="mr-2 h-4 w-4" aria-hidden />
+            <span>의견 보내기</span>
+          </DropdownMenuItem>
           {isAdmin && (
             <DropdownMenuItem onClick={() => router.push('/admin')} className="cursor-pointer">
               <ShieldCheck className="mr-2 h-4 w-4" aria-hidden />
@@ -125,6 +132,8 @@ export function AuthButtons() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+      </>
     );
   }
 

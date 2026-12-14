@@ -1,3 +1,4 @@
+import { FeedbackButton } from "@/components/feedback/feedback-dialog";
 import Link from "@/components/shared/link";
 
 const REPO_URL = "https://github.com/minigu5/DSHS-Developer-Platform";
@@ -26,7 +27,8 @@ const COLUMNS = [
     title: "이 사이트",
     links: [
       { href: REPO_URL, label: "GitHub 저장소", external: true },
-      { href: `${REPO_URL}/issues`, label: "버그 · 의견 보내기", external: true },
+      { href: "", label: "의견 보내기", feedback: true },
+      { href: `${REPO_URL}/issues`, label: "GitHub 이슈로 보내기", external: true },
       { href: "/me", label: "마이페이지" },
       { href: "/about", label: "대곽 개발자 플랫폼 소개" },
       { href: "/privacy", label: "개인정보 처리방침" },
@@ -54,8 +56,10 @@ export function SiteFooter() {
               <h2 className="mb-2.5 text-xs font-semibold text-zinc-900 dark:text-white">{col.title}</h2>
               <ul className="grid gap-[7px]">
                 {col.links.map((l) => (
-                  <li key={l.href}>
-                    {"external" in l && l.external ? (
+                  <li key={l.label}>
+                    {"feedback" in l && l.feedback ? (
+                      <FeedbackButton className={`${linkClass} cursor-pointer text-left`}>{l.label}</FeedbackButton>
+                    ) : "external" in l && l.external ? (
                       <a href={l.href} target="_blank" rel="noreferrer" className={linkClass}>
                         {l.label}
                       </a>
