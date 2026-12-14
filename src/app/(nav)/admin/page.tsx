@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { AdminsManager } from "@/components/admin/admins-manager";
 import { BanList } from "@/components/admin/ban-list";
 import { EventsAdmin } from "@/components/admin/events-admin";
+import { FeedbackList } from "@/components/admin/feedback-list";
 import { ContentFeed } from "@/components/admin/content-feed";
 import { HungPosters } from "@/components/admin/hung-posters";
 import { LockedProjects } from "@/components/admin/locked-projects";
@@ -41,6 +42,7 @@ export default async function AdminPage() {
   if (!(await isAdminUser())) notFound();
 
   const data = await loadAdminDashboard();
+  const newFeedback = data.feedback.filter((f) => f.status === "new").length;
 
   return (
     <div className="flex min-h-screen flex-col bg-white dark:bg-zinc-950">
@@ -49,6 +51,10 @@ export default async function AdminPage() {
         <section>
           <SectionTitle id="today" title="오늘 확인할 것" note={data.today.length ? `${data.today.length}건` : undefined} />
           <TodayList items={data.today} />
+        </section>
+        <section>
+          <SectionTitle id="feedback" title="의견" note={newFeedback ? `새 의견 ${newFeedback}건` : undefined} />
+          <FeedbackList items={data.feedback} />
         </section>
         <section>
           <SectionTitle id="stats" title="사이트 현황" note="한국 시간 기준" />

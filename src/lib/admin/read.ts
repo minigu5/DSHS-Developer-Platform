@@ -27,6 +27,17 @@ export type BanRow = BanView
 /** 화면에 넘기는 오늘 확인할 것 — 위키 되돌리기에 필요한 값만 덧붙인다 */
 export type AdminTodayItem = TodayItem & { guide?: { docKey: string; revNo: number } }
 
+/** 받은 의견 한 줄 — 보낸 사람은 닉네임만 보인다(실명·이메일 없음) */
+export type FeedbackView = {
+  id: string
+  kind: 'bug' | 'idea' | 'other'
+  content: string
+  pagePath: string | null
+  status: 'new' | 'seen' | 'done'
+  createdAt: string
+  nickname: string | null
+}
+
 export type AdminDashboard = {
   today: AdminTodayItem[]
   stats: SiteStats
@@ -38,6 +49,8 @@ export type AdminDashboard = {
   /** 관리자가 비공개로 잠근 프로젝트 — 주인은 다시 공개할 수 없다(2026-11-07) */
   lockedProjects: LockedProjectView[]
   events: AdminEventView[]
+  /** 받은 의견 최근 50개(새 의견이 위) */
+  feedback: FeedbackView[]
   /** 관리자 목록 — 맨 앞이 최초 관리자(삭제 불가), 나머지는 관리자 화면에서 추가한 사람 */
   admins: AdminMemberView[]
 }
@@ -127,7 +140,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboard> {
   // 탈퇴한 사람의 차단 기록은 차단이 끝나면 파기한다(처리방침)
   await admin.from('user_bans').delete().is('user_id', null).lt('until', new Date().toISOString())
 
-  const [stats, feed, bursts, shrinks, bans, dismissals, domains, hung, locks, events, awards, admins] = await Promise.all([
+  const [stats, feed, bursts, shrinks, bans, dismissals, domains, hung, locks, events, awards, feedback, admins] = await Promise.all([
     admin.rpc('admin_site_stats'),
     admin.rpc('admin_recent_content', { p_limit: 50 }),
     admin.rpc('admin_bursts'),
@@ -144,9 +157,16 @@ export async function loadAdminDashboard(): Promise<AdminDashboard> {
     admin.from('project_locks').select('project_id, reason, created_at').order('created_at', { ascending: false }),
     admin.from('events').select('id, name').order('created_at', { ascending: false }),
     admin.from('project_awards').select('project_id, event_id, rank_label, created_at, projects(title, visibility)').order('created_at', { ascending: true }),
+    admin
+      .from('feedback')
+      .select('id, kind, content, page_path, status, created_at, users(nickname)')
+      .order('created_at', { ascending: false })
+      .limit(50),
     loadAdmins(),
   ])
   for (const r of [stats, feed, bursts, shrinks, bans, dismissals, hung, locks, events, awards]) if (r.error) throw r.error
+  // 의견 표는 배포와 migration 순서가 엇갈려도 관리자 화면 전체가 막히지 않게, 읽기 오류면 빈 목록으로 둔다
+  if (feedback.error) console.error('[admin] 의견 목록을 읽지 못했어요:', feedback.error.code)
   const lockRows = locks.data ?? []
   const lockTitles = lockRows.length
     ? new Map(((await admin.from('projects').select('id, title').in('id', lockRows.map((l) => l.project_id))).data ?? []).map((p) => [p.id, p.title]))
@@ -202,6 +222,13 @@ export async function loadAdminDashboard(): Promise<AdminDashboard> {
           return { projectId: a.project_id, title: p?.title ?? '(제목 없음)', rankLabel: a.rank_label, isPrivate: p?.visibility === 'private' }
         }),
     })),
+    feedback: (feedback.data ?? [])
+      .map((f): FeedbackView => {
+        const u = Array.isArray(f.users) ? f.users[0] : f.users
+        return { id: f.id, kind: f.kind, content: f.content, pagePath: f.page_path, status: f.status, createdAt: f.created_at, nickname: u?.nickname ?? null }
+      })
+      // 새 의견을 위로(같은 상태끼리는 최신순 그대로)
+      .sort((a, b) => Number(b.status === 'new') - Number(a.status === 'new')),
     lockedProjects: lockRows.map((l) => ({
       projectId: l.project_id,
       title: lockTitles.get(l.project_id) ?? '(제목 없음)',

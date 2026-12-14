@@ -266,6 +266,16 @@ export async function adminUnhangPoster(projectId: string): Promise<AdminActionR
   return done()
 }
 
+/** 받은 의견의 처리 상태를 바꾼다(새 의견 → 확인함 → 완료). 의견 내용은 기록에 남기지 않는다. */
+export async function adminSetFeedbackStatus(id: string, status: 'new' | 'seen' | 'done'): Promise<AdminActionResult> {
+  const actor = await requireAdmin()
+  if (!actor) return NOT_ADMIN
+  if (!UUID.test(id) || !['new', 'seen', 'done'].includes(status)) return FAILED
+  const { error } = await createAdminClient().from('feedback').update({ status }).eq('id', id)
+  if (error) return FAILED
+  return done()
+}
+
 /** 크게 지운 위키 수정을 바로 앞 버전으로 되돌린다. 그 뒤에 다른 수정이 있으면 기록 화면에서 직접 */
 export async function adminRevertGuide(docKey: string, revNo: number): Promise<AdminActionResult> {
   const actor = await requireAdmin()
