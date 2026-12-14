@@ -590,6 +590,23 @@ export type Database = {
           { foreignKeyName: 'project_awards_project_id_fkey'; columns: ['project_id']; isOneToOne: false; referencedRelation: 'projects'; referencedColumns: ['id'] },
         ];
       };
+      feedback: {
+        Row: {
+          id: string;
+          user_id: string;
+          kind: 'bug' | 'idea' | 'other';
+          content: string;
+          page_path: string | null;
+          status: 'new' | 'seen' | 'done';
+          created_at: string;
+        };
+        // 사용자 키는 INSERT 만, 그것도 이 네 칸만(칸 단위 GRANT). status 는 서비스 키로만 바꾼다.
+        Insert: { user_id: string; kind: 'bug' | 'idea' | 'other'; content: string; page_path?: string | null };
+        Update: { status?: 'new' | 'seen' | 'done' };
+        Relationships: [
+          { foreignKeyName: 'feedback_user_id_fkey'; columns: ['user_id']; isOneToOne: false; referencedRelation: 'users'; referencedColumns: ['id'] },
+        ];
+      };
       admins: {
         Row: { user_id: string; added_by: string | null; created_at: string };
         Insert: { user_id: string; added_by?: string | null; created_at?: string };
